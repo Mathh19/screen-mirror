@@ -27,7 +27,8 @@ Subagentes não criam subagentes — por isso o PO roda na sessão principal.
 1. **Commits**: Conventional Commits (`feat(ui): ...`, `fix(native): ...`), um assunto lógico por commit, imperativo, ≤72 chars.
    **Sem trailer `Co-Authored-By` do Claude** — o único autor é o usuário (git config local). Use a skill `/commit`.
 2. Nunca commitar direto na `main`; trabalhe em `feat/*` / `fix/*`.
-3. Dependências: só de fonte oficial e mantida (AndroidX/Google, crates com manutenção ativa). Nova dependência = registrar ADR em ARCHITECTURE.md.
+3. Dependências: só de fonte oficial e mantida (AndroidX/Google, crates com manutenção ativa). Nova dependência = ADR em ARCHITECTURE.md + linha em THIRD_PARTY_NOTICES.md.
+   Código é **proprietário** (LICENSE): nunca copiar código de terceiros com licença incompatível (GPL etc.).
 4. Todo dado vindo do dispositivo USB é **não confiável**: validar tamanhos/limites antes de usar.
 5. Lógica não trivial deixa um teste (JVM em `app/src/test`, Rust em `native/src` com `#[cfg(test)]`).
 6. Sem abstração especulativa: nada de interface com uma implementação só. Atalhos deliberados levam comentário `ponytail:` dizendo o teto e o caminho de evolução.

@@ -36,6 +36,8 @@ Funciona com placas de captura HDMI→USB baratas (UVC), como MS2109 e MS2130, s
 ## Arquitetura
 
 Kotlin (app) + Rust (núcleo USB). Detalhes e decisões em [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+Visual: design system "Glass Console" (preto, vidro `#1C1A26`, gradiente `#6667FD → #66FDB1`, fonte Satoshi) em
+[docs/DESIGN_SYSTEM.md](docs/DESIGN_SYSTEM.md). Ícone: [docs/brand/icon.svg](docs/brand/icon.svg).
 
 **Por que Rust?** Placas de captura transmitem vídeo por transferências USB *isócronas*, que a API Java do Android
 não oferece. É preciso código nativo falando direto com o kernel (`usbfs`). Esse código lê bytes de um dispositivo
@@ -77,6 +79,15 @@ definido em `gradle/wrapper/gradle-wrapper.properties`) ou rode `gradle wrapper 
 ./gradlew :app:installDebug         # instala no aparelho conectado
 ```
 A task `cargoBuild` roda automaticamente antes do build e coloca as `.so` em `app/build/rustJniLibs`.
+A task `satoshiFonts` baixa a fonte Satoshi da Fontshare **no primeiro build** (precisa de internet nessa hora), confere o hash
+e a extrai para `app/build/generated/fontRes`. Os arquivos da fonte nunca vão para o git (a licença proíbe redistribuição).
+
+### Instalação por APK (distribuição atual — sem Play Store)
+- **Teste rápido:** `./gradlew :app:assembleDebug` → `app/build/outputs/apk/debug/app-debug.apk`. Copie para o aparelho e abra
+  (o Android pede para permitir "instalar apps desconhecidos" para o app usado na instalação).
+- **APK para uso contínuo (release):** no Android Studio, *Build › Generate Signed App Bundle / APK › APK*, crie uma keystore
+  e gere o release. **Guarde a keystore e a senha fora do repositório** (o `.gitignore` já bloqueia `*.jks`/`*.keystore`):
+  atualizações futuras precisam ser assinadas com a mesma chave, senão o Android recusa instalar por cima.
 
 ### Testes
 ```bash
@@ -126,4 +137,5 @@ Veja o backlog em [docs/STATUS.md](docs/STATUS.md). Próximos: suporte YUY2, cap
 banner para Android TV, iPadOS (UVC nativo no iPadOS 17+).
 
 ## Licença
-Ainda não definida (decisão do autor).
+**Proprietária — todos os direitos reservados** ([LICENSE](LICENSE)). Componentes de terceiros e suas licenças:
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). A fonte Satoshi é usada sob a ITF Free Font License.
