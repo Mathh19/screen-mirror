@@ -36,6 +36,12 @@ Activity declara `configChanges` (rotação não reinicia o stream). Estado vive
 (classe simples, dona do ciclo de vida do dispositivo). Persistência: `SharedPreferences`.
 Sem DI framework, sem Room, sem DataStore — não há necessidade hoje.
 
+## ADR-005 — Fonte Satoshi baixada no build
+A licença ITF FFL permite **embutir** a fonte no app, mas proíbe **redistribuir** os arquivos (inclusive em repositórios).
+Por isso os `.otf` não são versionados: a task `satoshiFonts` baixa o zip oficial da Fontshare, confere o **SHA-256 fixado**
+e extrai Regular/Medium/Bold para `app/build/generated/fontRes/font/`. Se a Fontshare publicar nova versão, o build falha
+de propósito: revise a licença nova e atualize o hash em `app/build.gradle.kts`.
+
 ## Camadas (clean architecture enxuta)
 ```
 ui/       Compose: MonitorScreen, Theme (tokens do design system)      → depende de app/, domain/

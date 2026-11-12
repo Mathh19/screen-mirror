@@ -4,9 +4,9 @@
 > Todo valor visual no código vem dos tokens abaixo — nada de cor/tamanho "solto" em tela.
 
 ## Inspiração
-Referência: Dribbble "AI-Enhanced E-commerce Data-Driven Platform" — dashboards escuros orientados a dados,
-cards translúcidos, acentos em gradiente violeta→ciano, números grandes em destaque.
-⚠️ A página não pôde ser lida automaticamente (U-03 em PRODUCT.md). Paleta abaixo segue o gênero; ajustar se o usuário enviar print.
+Referência validada pelo usuário (print do Dribbble "AI-Enhanced E-commerce Data-Driven Platform" / "Revenue Pulse AI"):
+fundo preto, cards `#1C1A26` com borda sutil, gradiente **violeta `#6667FD` → menta `#66FDB1`**, anel luminoso,
+legendas em MAIÚSCULAS violeta, números grandes em negrito, pill "● LIVE" verde, tipografia **Satoshi**.
 
 **Princípio do produto:** o conteúdo é o vídeo. A UI é um *overlay* discreto em vidro escuro que some sozinho.
 
@@ -14,31 +14,33 @@ cards translúcidos, acentos em gradiente violeta→ciano, números grandes em d
 ### Cor
 | Token | Hex | Uso |
 |---|---|---|
-| `bg` | `#07080D` | fundo/letterbox (quase preto, não cansa em tela OLED) |
-| `surface` | `#141725` @ 90% | cards/painéis de vidro (90% garante contraste sobre vídeo claro) |
+| `bg` | `#000000` | fundo/letterbox (preto puro: OLED apaga o pixel) |
+| `surface` | `#1C1A26` @ 90% | cards/painéis de vidro (90% garante contraste sobre vídeo claro) |
 | `surfaceStroke` | `#FFFFFF` @ 8% | borda 1dp dos cards |
-| `textPrimary` | `#F4F5FA` | texto principal (contraste 17:1 sobre bg) |
-| `textSecondary` | `#9AA0B8` | rótulos (contraste 7.6:1) |
-| `accent` | `#7C5CFF` | seleção, foco, botões primários |
-| `accentAlt` | `#22D3EE` | segundo ponto do gradiente, métricas |
+| `textPrimary` | `#F7F7FB` | texto principal |
+| `textSecondary` | `#A6A4B8` | texto de apoio (`caption`) |
+| `accent` | `#6667FD` | seleção, botões primários |
+| `accentAlt` | `#66FDB1` | segundo ponto do gradiente, "ao vivo" |
+| `accentSoft` | `#9091FE` | rótulos de seção em MAIÚSCULAS (como na referência) |
 | `gradient` | `accent → accentAlt` 135° | chip ativo, slider, destaque de métrica |
 | `onGradient` | = `bg` | texto sobre o gradiente (≥4.6:1) |
 | `focus` | = `textPrimary` | anel de foco D-pad (visível sobre gradiente e vidro) |
-| `live` | `#34D399` | "sinal OK" |
+| `live` | = `accentAlt` | "sinal OK" |
 | `record` | `#FF4D6D` | gravação/erro |
 | `warning` | `#FBBF24` | avisos (formato não suportado, pouco espaço) |
 
-### Tipografia (fonte do sistema — sem download)
+### Tipografia — Satoshi (ITF FFL; baixada no build, ver ADR-005)
 | Token | Tamanho/peso | Uso |
 |---|---|---|
-| `metric` | 28sp / SemiBold, tabular | fps real, timer de gravação |
-| `title` | 18sp / SemiBold | títulos de seção do painel |
+| `metric` | 28sp / Bold, tabular | fps real, timer de gravação |
+| `title` | 18sp / Bold | títulos de seção do painel |
 | `body` | 14sp / Medium | opções |
-| `label` | 12sp / Medium, +0.4 tracking, MAIÚSCULAS | rótulos de grupo |
+| `label` | 12sp / Medium, +0.8 tracking, MAIÚSCULAS, `accentSoft` | rótulos de grupo |
+| `caption` | 12sp / Regular, `textSecondary` | informação secundária |
 
 ### Espaço, forma, movimento
 - Espaçamento base 4dp: `xs 4 · sm 8 · md 12 · lg 16 · xl 24`.
-- Raio: cards `20dp`, chips `12dp`, botão gravar = círculo.
+- Raio: cards `16dp`, chips `12dp`, botão gravar = círculo.
 - Alvo de toque mínimo **48dp**.
 - Overlay: aparece 200ms fade; some após **4 s** sem interação (não some com painel aberto ou com foco de D-pad).
 - Gravando: ponto `record` pulsando 1 s.
@@ -52,7 +54,18 @@ cards translúcidos, acentos em gradiente violeta→ciano, números grandes em d
 | `SegmentedScale` | Ajustar / Preencher / Esticar / 1:1 com ícone |
 | `RecordButton` | círculo 64dp, anel `record`; gravando vira quadrado + timer `metric` |
 | `SettingsPanel` | agrupa Resolução, FPS, Tela, Áudio em `GlassCard`s com `label` |
-| `EmptyState` | sem placa: ilustração simples + "Conecte a placa de captura via USB-OTG" |
+| `SignalRing` | anel em gradiente com brilho (eco do anel da referência); gira enquanto conecta |
+| `EmptyState` | `SignalRing` + título + instrução ("Conecte a placa de captura…") |
+
+## Marca e ícone
+**Análise de referências:** Elgato (captura) usa símbolo abstrato e geométrico; OBS, círculo de alto contraste;
+apps "USB Camera" usam câmera literal, genérica e pouco memorável; o "Revenue Pulse" da referência usa uma forma
+construída com **barras verticais em gradiente**, que lembra sinal ou pulso.
+**Conceito escolhido:** contorno de um **monitor** (a função do app) com **barras de pulso** dentro (sinal ao vivo chegando),
+gradiente violeta→menta sobre preto com brilho violeta. Lê bem em 48px, foge dos ícones genéricos de "espelhamento"
+e conversa com a identidade da referência.
+- Fonte da verdade: [brand/icon.svg](brand/icon.svg) (preview). Android: `res/drawable/ic_launcher_{background,foreground,monochrome}.xml`.
+- Ícone adaptativo com camada **monocromática** (ícones temáticos do Android 13+); conteúdo a 85% para caber em qualquer máscara.
 
 ## Layout responsivo
 | Largura | Painel de ajustes |

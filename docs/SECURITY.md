@@ -22,7 +22,7 @@
 - **S-07** `android:allowBackup="false"`, `exported` explícito em todos os componentes.
 - **S-08** Arquivos gravados via `MediaStore` (escopo do app), sem caminhos arbitrários.
 - **S-09** Release: R8/minify ligado; sem logs de dados de quadro.
-- **S-10** Dependências fixadas em versão exata; revisar com `cargo audit` e Dependabot/Renovate antes de release.
+- **S-10** Dependências fixadas em versão exata; revisar com `cargo audit` e Dependabot/Renovate antes de release. Artefatos baixados no build (fonte Satoshi) têm SHA-256 fixado.
 
 ## Checklist do revisor
 - [ ] Novo código lendo bytes externos tem teste com entrada malformada/truncada.

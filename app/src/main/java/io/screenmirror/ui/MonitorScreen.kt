@@ -32,7 +32,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
@@ -154,7 +153,7 @@ private fun VideoSurface(renderer: FrameRenderer) = AndroidView(
 private fun StatusPill(s: UiState, compact: Boolean) = Pill {
     PulsingDot(if (s.recording) Tokens.Record else Tokens.Live, pulsing = s.recording)
     Text("${s.mode?.label ?: ""} · ${s.fps} fps", style = Type.Body)
-    if (!compact) Text("${s.measuredFps} fps reais", style = Type.Label)
+    if (!compact) Text("${s.measuredFps} fps reais", style = Type.Caption)
     if (s.recording) RecordingTimer(s.recordingSince)
 }
 
@@ -174,7 +173,7 @@ private fun EmptyState(connection: Connection) = Box(Modifier.fillMaxSize().padd
             Connection.CONNECTING -> "Conectando…" to "Negociando resolução com a placa de captura."
             else -> "Conecte a placa de captura" to "Ligue o cabo HDMI na placa e a placa no aparelho via USB-OTG."
         }
-        if (connection == Connection.CONNECTING) CircularProgressIndicator(color = Tokens.Accent)
+        SignalRing(spinning = connection == Connection.CONNECTING)
         Text(title, style = Type.Title)
         Text(body, style = Type.Body.copy(color = Tokens.TextSecondary))
     }

@@ -45,7 +45,39 @@ val cargoBuild by tasks.registering(Exec::class) {
         "build", "--release",
     )
 }
-tasks.named("preBuild") { dependsOn(cargoBuild) }
+// Satoshi (ITF Free Font License): embedding in our app is allowed, redistributing the files is not,
+// so they are fetched from Fontshare at build time and never committed. Hash pinned (S-10).
+val satoshiZip = layout.buildDirectory.file("downloads/satoshi.zip")
+val satoshiSha256 = "4214cca9eeecf7700053afe61ba6327f15c06fd5e28c74a03209e82bff276d70"
+val downloadSatoshi by tasks.registering {
+    val out = satoshiZip.get().asFile
+    outputs.file(out)
+    onlyIf { !out.exists() }
+    doLast {
+        out.parentFile.mkdirs()
+        uri("https://api.fontshare.com/v2/fonts/download/satoshi").toURL().openStream().use { i ->
+            out.outputStream().use { i.copyTo(it) }
+        }
+        val digest = java.security.MessageDigest.getInstance("SHA-256").digest(out.readBytes())
+            .joinToString("") { "%02x".format(it) }
+        if (digest != satoshiSha256) {
+            out.delete()
+            throw GradleException("Satoshi zip hash changed ($digest). Review the new release/license and update satoshiSha256.")
+        }
+    }
+}
+val satoshiFonts by tasks.registering(Copy::class) {
+    dependsOn(downloadSatoshi)
+    from(zipTree(satoshiZip)) {
+        include("**/OTF/Satoshi-Regular.otf", "**/OTF/Satoshi-Medium.otf", "**/OTF/Satoshi-Bold.otf")
+        eachFile { path = "font/" + name.lowercase().replace('-', '_') } // res names must be lowercase
+    }
+    includeEmptyDirs = false
+    into(layout.buildDirectory.dir("generated/fontRes"))
+}
+android.sourceSets["main"].res.srcDir(layout.buildDirectory.dir("generated/fontRes").get().asFile)
+
+tasks.named("preBuild") { dependsOn(cargoBuild, satoshiFonts) }
 
 dependencies {
     implementation(platform("androidx.compose:compose-bom:2024.12.01"))

@@ -1,10 +1,12 @@
 package io.screenmirror.ui
 
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -29,6 +31,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.semantics.Role
@@ -123,6 +128,22 @@ fun PulsingDot(color: Color, pulsing: Boolean) {
         t.animateFloat(1f, 0.25f, infiniteRepeatable(tween(Tokens.PulseMs), RepeatMode.Reverse), label = "alpha").value
     } else 1f
     Box(Modifier.size(Tokens.Sm + Tokens.Xs / 2).alpha(alpha).clip(CircleShape).background(color))
+}
+
+/** Brand illustration: gradient ring with a soft glow (reference: "pulse" ring). Spins while busy. */
+@Composable
+fun SignalRing(spinning: Boolean) {
+    val rotation = if (spinning) {
+        rememberInfiniteTransition(label = "spin")
+            .animateFloat(0f, 360f, infiniteRepeatable(tween(Tokens.SpinMs, easing = LinearEasing)), label = "deg").value
+    } else 0f
+    val brush = Brush.sweepGradient(listOf(Tokens.Accent, Tokens.AccentAlt, Tokens.Accent))
+    Canvas(Modifier.size(Tokens.Illustration).rotate(rotation)) { // decorative: no semantics
+        val stroke = Tokens.RingStroke.toPx()
+        val radius = size.minDimension / 2 - stroke * Tokens.GlowWidthFactor / 2
+        drawCircle(brush, radius, alpha = Tokens.GlowAlpha, style = Stroke(stroke * Tokens.GlowWidthFactor))
+        drawCircle(brush, radius, style = Stroke(stroke))
+    }
 }
 
 @Composable
