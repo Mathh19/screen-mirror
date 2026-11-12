@@ -6,6 +6,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.pm.PackageManager
 import android.hardware.usb.UsbDevice
 import android.hardware.usb.UsbManager
 import android.os.Build
@@ -31,14 +32,21 @@ class MainActivity : ComponentActivity() {
         controller.onAudioPermissionResult(it)
     }
 
+    private val cameraPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) attachDevice(intent) else controller.onPermissionDenied()
+    }
+
     private val usbReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
-            val device = intent.usbDevice() ?: return
             when (intent.action) {
-                ACTION_USB_PERMISSION ->
+                // SEC-01/02: never trust a UsbDevice from an extra; resolve it against what is really attached.
+                ACTION_USB_PERMISSION -> {
+                    val device = intent.attachedDevice() ?: return
                     if (intent.getBooleanExtra(UsbManager.EXTRA_PERMISSION_GRANTED, false)) controller.connect(device)
                     else controller.onPermissionDenied()
-                UsbManager.ACTION_USB_DEVICE_DETACHED -> controller.onDeviceDetached(device)
+                }
+                // Already gone from deviceList; only used to compare names with the open device.
+                UsbManager.ACTION_USB_DEVICE_DETACHED -> intent.usbDevice()?.let(controller::onDeviceDetached)
             }
         }
     }
@@ -57,7 +65,7 @@ class MainActivity : ComponentActivity() {
         }
         // S-05: only the system and this app can deliver these broadcasts.
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) registerReceiver(usbReceiver, filter, RECEIVER_NOT_EXPORTED)
-        else registerReceiver(usbReceiver, filter)
+        else registerReceiver(usbReceiver, filter, INTERNAL_BROADCAST, null)
 
         setContent { AppTheme { MonitorScreen(controller) } }
     }
@@ -90,9 +98,14 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun attachDevice(intent: Intent?) {
-        val device = intent?.usbDevice()?.takeIf { it.isUvc() }
+        val device = intent?.attachedDevice()?.takeIf { it.isUvc() }
             ?: usbManager.deviceList.values.firstOrNull { it.isUvc() }
             ?: return
+        if (checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
+            controller.onWaitingPermission()
+            cameraPermission.launch(Manifest.permission.CAMERA)
+            return
+        }
         if (usbManager.hasPermission(device)) {
             controller.connect(device)
         } else {
@@ -121,8 +134,11 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun Intent.attachedDevice(): UsbDevice? = usbDevice()?.let { usbManager.deviceList[it.deviceName] }
+
     private companion object {
         const val ACTION_USB_PERMISSION = "io.screenmirror.USB_PERMISSION"
+        const val INTERNAL_BROADCAST = "io.screenmirror.permission.INTERNAL_BROADCAST"
 
         fun Intent.usbDevice(): UsbDevice? =
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) getParcelableExtra(UsbManager.EXTRA_DEVICE, UsbDevice::class.java)
