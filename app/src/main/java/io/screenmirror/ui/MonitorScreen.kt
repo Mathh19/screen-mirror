@@ -131,7 +131,7 @@ fun MonitorScreen(c: MonitorController) {
                 Column(Modifier.align(Alignment.TopCenter).then(clearPanel), horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(Tokens.Sm)) {
                     if (streaming) StatusPill(s, compact)
-                    s.notice?.let { NoticeCard(it, c::dismissNotice) }
+                    s.notice?.let { NoticeCard(it, s.noticeDetail, c::dismissNotice) }
                 }
                 if (streaming && !(panel && compact)) {
                     Row(
@@ -208,7 +208,7 @@ private fun EmptyState(connection: Connection) = Box(Modifier.fillMaxSize().padd
 }
 
 @Composable
-private fun NoticeCard(notice: Notice, onDismiss: () -> Unit) {
+private fun NoticeCard(notice: Notice, detail: String?, onDismiss: () -> Unit) {
     val (text, color) = when (notice) {
         Notice.RECORDING_SAVED -> "Gravação salva em Filmes/ScreenMirror" to Tokens.Live
         Notice.RECORDING_FAILED -> "Não foi possível gravar nesta resolução" to Tokens.Record
@@ -227,7 +227,10 @@ private fun NoticeCard(notice: Notice, onDismiss: () -> Unit) {
             .clickable(interactionSource = interaction, indication = null, role = Role.Button, onClickLabel = "Dispensar", onClick = onDismiss),
     ) {
         PulsingDot(color, pulsing = false)
-        Text(text, style = Type.Body)
+        Column {
+            Text(text, style = Type.Body)
+            detail?.let { Text(it, style = Type.Caption) }
+        }
     }
 }
 

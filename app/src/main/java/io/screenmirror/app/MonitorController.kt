@@ -22,6 +22,7 @@ import io.screenmirror.media.FrameRenderer
 import io.screenmirror.media.Recorder
 import io.screenmirror.media.VideoPipeline
 import io.screenmirror.usb.UvcCamera
+import io.screenmirror.usb.UvcNative
 import java.util.concurrent.Executors
 import java.util.concurrent.RejectedExecutionException
 
@@ -30,7 +31,7 @@ enum class Connection { NO_DEVICE, WAITING_PERMISSION, CONNECTING, STREAMING }
 enum class Notice { RECORDING_SAVED, RECORDING_FAILED, LOW_STORAGE, SIGNAL_LOST, NO_SUPPORTED_FORMAT, OPEN_FAILED, MODE_FAILED, PERMISSION_DENIED;
 
     /** Errors stay on screen until dismissed; the rest auto-hide. */
-    val isError get() = this != RECORDING_SAVED && this != SIGNAL_LOST
+    val isError get() = this != RECORDING_SAVED
 }
 
 data class UiState(
@@ -46,6 +47,8 @@ data class UiState(
     val recording: Boolean = false,
     val recordingSince: Long = 0,
     val notice: Notice? = null,
+    /** Technical reason behind [notice], shown small so field failures can be reported without adb. */
+    val noticeDetail: String? = null,
 )
 
 /**
@@ -68,7 +71,13 @@ class MonitorController(private val context: Context, background: Int, private v
     private val pipeline = VideoPipeline(
         renderer,
         onFps = { fps -> ui { it.copy(measuredFps = fps) } },
-        onSignalLost = { work { disconnect(Notice.SIGNAL_LOST) } },
+        onSignalLost = {
+            work {
+                val reason = UvcNative.lastError()
+                disconnect(Notice.SIGNAL_LOST)
+                ui { it.copy(noticeDetail = reason) }
+            }
+        },
     )
 
     private var camera: UvcCamera? = null
@@ -106,7 +115,7 @@ class MonitorController(private val context: Context, background: Int, private v
             UvcCamera.open(usbManager, device)
         } catch (e: Exception) {
             Log.w(TAG, "open failed", e)
-            ui { it.copy(connection = Connection.NO_DEVICE, notice = Notice.OPEN_FAILED) }
+            ui { it.copy(connection = Connection.NO_DEVICE, notice = Notice.OPEN_FAILED, noticeDetail = e.message) }
             return@work
         }
         camera = cam
@@ -177,7 +186,7 @@ class MonitorController(private val context: Context, background: Int, private v
         if (recorder != null) stopRecording() else startRecording()
     }
 
-    fun dismissNotice() = ui { it.copy(notice = null) }
+    fun dismissNotice() = ui { it.copy(notice = null, noticeDetail = null) }
 
     // ---- worker-thread internals ---------------------------------------------------------------
 
@@ -192,9 +201,10 @@ class MonitorController(private val context: Context, background: Int, private v
             val previous = fallback?.takeIf { it != mode to fps }
             if (previous != null) {
                 startStream(previous.first, previous.second, fallback = null)
-                ui { it.copy(notice = Notice.MODE_FAILED) }
+                ui { it.copy(notice = Notice.MODE_FAILED, noticeDetail = e.message) }
             } else {
                 disconnect(Notice.MODE_FAILED)
+                ui { it.copy(noticeDetail = e.message ?: UvcNative.lastError()) }
             }
             return
         }

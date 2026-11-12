@@ -18,6 +18,8 @@ object UvcNative {
     /** >0 bytes · 0 timeout · -1 stopped/error · -2 buffer too small. */
     @JvmStatic external fun nextFrame(buf: ByteArray, timeoutMs: Int): Int
     @JvmStatic external fun stop()
+    /** Why the last stream ended or failed to start (null if none). */
+    @JvmStatic external fun lastError(): String?
 }
 
 fun UsbDevice.isUvc(): Boolean =

@@ -11,7 +11,7 @@ mod bridge {
     use crate::frame::{FrameAssembler, MAX_FRAME_BYTES};
     use crate::usbfs;
     use jni::objects::{JByteArray, JClass};
-    use jni::sys::{jboolean, jint, JNI_FALSE, JNI_TRUE};
+    use jni::sys::{jboolean, jint, jstring, JNI_FALSE, JNI_TRUE};
     use jni::JNIEnv;
     use std::sync::atomic::{AtomicBool, Ordering};
     use std::sync::{Arc, Condvar, Mutex, MutexGuard};
@@ -37,6 +37,8 @@ mod bridge {
     }
 
     static STREAM: Mutex<Option<(Arc<Shared>, JoinHandle<()>)>> = Mutex::new(None);
+    /// Why the last stream ended, shown in the app so field failures are diagnosable without adb.
+    static LAST_ERROR: Mutex<Option<String>> = Mutex::new(None);
 
     fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
         m.lock().unwrap_or_else(|e| e.into_inner())
@@ -83,8 +85,10 @@ mod bridge {
         }
         let Some(cfg) = validate(fd, endpoint, packet_size, iso != 0, max_frame) else {
             log_error("start: invalid arguments");
+            *lock(&LAST_ERROR) = Some(format!("invalid arguments (endpoint {endpoint:#x}, packet {packet_size}, iso {iso}, max frame {max_frame})"));
             return JNI_FALSE;
         };
+        *lock(&LAST_ERROR) = None;
         let shared = Arc::new(Shared { slot: Mutex::default(), cv: Condvar::new(), stop: AtomicBool::new(false) });
         let worker = shared.clone();
         let spawned = std::thread::Builder::new().name("uvc-stream".into()).spawn(move || {
@@ -100,6 +104,7 @@ mod bridge {
             });
             if let Err(e) = result {
                 log_error(&format!("stream ended: {e}"));
+                *lock(&LAST_ERROR) = Some(e.to_string());
             }
             lock(&worker.slot).done = true;
             worker.cv.notify_all();
@@ -110,6 +115,15 @@ mod bridge {
                 JNI_TRUE
             }
             Err(_) => JNI_FALSE,
+        }
+    }
+
+    /// Reason the last stream ended or failed to start, or null.
+    #[no_mangle]
+    pub extern "system" fn Java_io_screenmirror_usb_UvcNative_lastError(env: JNIEnv, _class: JClass) -> jstring {
+        match lock(&LAST_ERROR).clone() {
+            Some(msg) => env.new_string(msg).map(|s| s.into_raw()).unwrap_or(std::ptr::null_mut()),
+            None => std::ptr::null_mut(),
         }
     }
 

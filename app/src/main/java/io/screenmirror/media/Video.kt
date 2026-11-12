@@ -55,8 +55,12 @@ class VideoPipeline(
     @Volatile private var running = false
     private var thread: Thread? = null
 
+    /**
+     * Caller must call [stop] BEFORE starting the native stream: stop() also stops the native side,
+     * so calling it here would kill the stream that was just started ("sinal perdido" on every connect).
+     */
     fun start(maxFrameBytes: Int) {
-        stop()
+        check(thread == null) { "VideoPipeline already running" }
         running = true
         thread = Thread({ loop(maxFrameBytes) }, "video-decode").apply { start() }
     }
