@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Any USB Video Class device (class 14); Android also matches interface classes. -->
+<resources>
+    <usb-device class="14" />
+</resources>
