@@ -1,0 +1,19 @@
+[package]
+name = "uvcstream"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.77"
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+# Pinned exact versions (S-10). Both are widely used and actively maintained.
+jni = { version = "=0.21.1", default-features = false }
+libc = "=0.2.169"
+
+[profile.release]
+lto = true
+codegen-units = 1
+panic = "abort" # a panic must never unwind across the JNI boundary
