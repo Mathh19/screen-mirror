@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108" width="432" height="432">
+  <!-- Preview of the launcher icon (same geometry as res/drawable/ic_launcher_*.xml). -->
+  <defs>
+    <radialGradient id="glow" cx="54" cy="50" r="48" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#6667FD" stop-opacity="0.35"/><stop offset="1" stop-color="#6667FD" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="brand" x1="26" y1="32" x2="82" y2="79" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#6667FD"/><stop offset="1" stop-color="#66FDB1"/>
+    </linearGradient>
+  </defs>
+  <rect width="108" height="108" rx="24" fill="#000"/>
+  <rect width="108" height="108" rx="24" fill="url(#glow)"/>
+  <g transform="translate(54 52.5) scale(0.85) translate(-54 -54)" fill="none" stroke="url(#brand)" stroke-width="4.5" stroke-linecap="round">
+    <path d="M33,32 H75 A7,7 0 0 1 82,39 V63 A7,7 0 0 1 75,70 H33 A7,7 0 0 1 26,63 V39 A7,7 0 0 1 33,32 Z"/><path d="M40,48 V54 M47,44 V58 M54,40 V62 M61,45 V57 M68,48 V54"/><path d="M44,79 H64"/>
+  </g>
+</svg>
