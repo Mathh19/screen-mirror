@@ -6,6 +6,8 @@
 - Data: 2026-11-12 (ciclo 2) · Branch: `feat/mvp` · Último commit: ver `git log -1 --oneline`
 - **Ambiente local completo** (2026-11-12): JDK 17, Android SDK 35 + NDK 27.2 em `D:\DevTools`, Rust + cargo-ndk (README › Compilando).
 - **Releases:** tag `v*` → APK release assinado em GitHub Releases (docs/RELEASE.md). Chave em `D:\DevTools\keys`.
+  **v0.1.1 publicada** (2026-11-12): CI e Release verdes, assinatura e checksum conferidos. A tag `v0.1.0` ficou órfã (sem release; falhou pela fonte).
+- `gh` CLI instalado e autenticado (conta Mathh19): use `gh run list` / `gh run view --log-failed` para ler o CI.
 - **Primeiro build real OK:** `cargo test` 6/6, Kotlin 15/15, `lintDebug` 0 erros, `app-debug.apk` gerado. Falta só teste em aparelho.
 
 ## Feito (ciclo 1 — MVP)
@@ -27,7 +29,7 @@
 - Nada pela metade.
 
 ## Próximo passo
-0. Conferir o workflow `CI` em Actions (repo privado `github.com/Mathh19/screen-mirror`) após o push desta sessão.
+0. **Instalar a v0.1.1 no celular** (docs/TESTE_NO_CELULAR.md) e executar o roteiro rápido + T-01..T-16 com a placa.
 1. ~~Build local~~ ✅ feito: instalar o NDK 27.2 e o rustup com cargo-ndk (README › Compilando) e rodar `cd native && cargo test` e `./gradlew :app:testDebugUnitTest`. Corrigir eventuais erros de compilação, que são o primeiro risco porque o código nunca foi compilado.
 2. `./gradlew :app:installDebug` em um aparelho com placa MS2109 e executar T-01..T-16 de docs/QA.md. O primeiro item a validar é T-01/T-02, permissão CAMERA + USB.
 3. Conferir visualmente o ícone no launcher (máscara redonda e squircle) e a fonte Satoshi carregada.
