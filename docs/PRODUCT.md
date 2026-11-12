@@ -54,11 +54,13 @@ várias placas simultâneas, edição de vídeo.
 ## Decisões que só o usuário pode tomar (o PO escala aqui)
 | # | Pergunta | Status |
 |---|---|---|
-| U-01 | Nome final do app e ícone | Pendente — usando "Screen Mirror" |
-| U-02 | Publicar na Play Store? (exige política de privacidade, conta dev) | Pendente |
-| U-03 | Validar paleta: referência do Dribbble não pôde ser lida automaticamente | Pendente — enviar print se quiser fidelidade |
-| U-04 | Licença do código (MIT, Apache-2.0, proprietária…) | Pendente |
+| U-01 | Nome final do app e ícone | ✅ Nome **Screen Mirror** (usuário). Ícone: PO + Design decidiram (DESIGN_SYSTEM › Marca) |
+| U-02 | Publicar na Play Store? | ✅ Não por enquanto: distribuição por **APK** (usuário) |
+| U-03 | Paleta/tipografia | ✅ Print enviado: `#6667FD` `#66FDB1` `#1C1A26` `#000000`, fonte Satoshi |
+| U-04 | Licença do código | ✅ Usuário pediu a mais segura por ora → **proprietária** (todos os direitos reservados). Reversível: pode virar Apache-2.0 depois |
 
 ## Log de decisões do PO
 - 2026-11-12: Android primeiro (maior base com USB host/OTG). minSdk 29 (Android 10): MediaStore sem permissão de armazenamento, cobre ~90% dos aparelhos ativos.
 - 2026-11-12: MJPEG-only no MVP — é o formato de 1080p em praticamente todas as placas baratas.
+- 2026-11-12: Distribuição só por APK (U-02) → sem loja/política de privacidade por ora; APK release assinado localmente (README).
+- 2026-11-12: Licença proprietária (U-04): fechar é reversível, abrir não. Dependências (MIT/Apache/FFL) são compatíveis.
