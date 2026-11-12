@@ -18,6 +18,7 @@
 - **S-04** Código `unsafe` em Rust restrito ao módulo `usbfs` (ioctl), com comentário `SAFETY:` justificando cada bloco.
 - **S-05** `PendingIntent` de permissão USB: intent explícita (`setPackage`) + `FLAG_MUTABLE` só porque o sistema precisa preencher o extra; receiver `RECEIVER_NOT_EXPORTED`.
 - **S-06** Sem permissão `INTERNET` (RN-09). Permissões: `CAMERA` (o Android 9+ exige para dar acesso USB a dispositivos de vídeo) e `RECORD_AUDIO`, ambas pedidas em tempo de uso. `FOREGROUND_SERVICE` não usado.
+- **S-12** Chave de release fora do repositório (`keystore.properties` gitignored; no CI via secrets, só no workflow de tags, apagada ao fim do job). Backup obrigatório.
 - **S-11** `UsbDevice` vindo de extras de intent nunca é usado direto: resolve-se por `UsbManager.deviceList` (SEC-02). Receiver dinâmico protegido por permissão `signature` no API 29–32 (SEC-01).
 - **S-07** `android:allowBackup="false"`, `exported` explícito em todos os componentes.
 - **S-08** Arquivos gravados via `MediaStore` (escopo do app), sem caminhos arbitrários.

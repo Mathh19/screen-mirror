@@ -21,3 +21,6 @@ Thumbs.db
 
 # Claude Code (local only)
 .claude/settings.local.json
+
+# Release signing (local only)
+keystore.properties

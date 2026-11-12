@@ -21,7 +21,11 @@ Claude Code (`/cycle`): as falhas viram correções antes do teste.
 > adicionais › OTG*. Ele desliga sozinho após alguns minutos sem uso.
 
 ## 2. Baixar o APK
-**Opção A — do CI (recomendada, não precisa instalar nada no PC):**
+**Opção mais fácil — direto no celular, pelas Releases:** no navegador do celular, logado no GitHub (repo privado),
+abra **https://github.com/Mathh19/screen-mirror/releases/latest** e toque em `ScreenMirror-vX.Y.Z.apk`.
+Versões novas instalam por cima, sem desinstalar. Como publicar uma versão: [RELEASE.md](RELEASE.md).
+
+**Opção A — build de teste do CI (para testar um commit que ainda não virou release):**
 1. Em *Actions*, abra o run ✅ mais recente da `feat/mvp`.
 2. No fim da página, em **Artifacts**, baixe **`app-debug`** (vem em `.zip`).
 3. Extraia o `app-debug.apk`.

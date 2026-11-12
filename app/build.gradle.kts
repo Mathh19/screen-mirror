@@ -1,10 +1,18 @@
 import java.security.MessageDigest
+import java.util.Properties
 
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
 }
+
+// Release signing: env vars SM_* (CI, from GitHub Secrets) or keystore.properties at the repo root (local, gitignored).
+// Without either, the release APK is left unsigned. See docs/RELEASE.md.
+val localSigning = Properties().apply {
+    rootProject.file("keystore.properties").takeIf { it.exists() }?.inputStream()?.use { load(it) }
+}
+fun signingValue(key: String): String? = System.getenv("SM_$key") ?: localSigning.getProperty(key)
 
 android {
     namespace = "io.screenmirror"
@@ -15,13 +23,24 @@ android {
         applicationId = "io.screenmirror"
         minSdk = 29
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.1.0"
+        // The release workflow derives both from the git tag / run number.
+        versionCode = (findProperty("sm.versionCode") as String?)?.toInt() ?: 1
+        versionName = (findProperty("sm.versionName") as String?) ?: "0.1.0"
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") }
+    }
+
+    signingConfigs {
+        create("release") {
+            signingValue("KEYSTORE_FILE")?.let { storeFile = file(it) }
+            storePassword = signingValue("KEYSTORE_PASSWORD")
+            keyAlias = signingValue("KEY_ALIAS")
+            keyPassword = signingValue("KEY_PASSWORD")
+        }
     }
 
     buildTypes {
         release {
+            if (signingValue("KEYSTORE_FILE") != null) signingConfig = signingConfigs.getByName("release")
             isMinifyEnabled = true // S-09
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt")) // keeps native methods

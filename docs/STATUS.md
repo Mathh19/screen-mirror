@@ -5,6 +5,7 @@
 ## Última sessão
 - Data: 2026-11-12 (ciclo 2) · Branch: `feat/mvp` · Último commit: ver `git log -1 --oneline`
 - **Ambiente local completo** (2026-11-12): JDK 17, Android SDK 35 + NDK 27.2 em `D:\DevTools`, Rust + cargo-ndk (README › Compilando).
+- **Releases:** tag `v*` → APK release assinado em GitHub Releases (docs/RELEASE.md). Chave em `D:\DevTools\keys`.
 - **Primeiro build real OK:** `cargo test` 6/6, Kotlin 15/15, `lintDebug` 0 erros, `app-debug.apk` gerado. Falta só teste em aparelho.
 
 ## Feito (ciclo 1 — MVP)
@@ -42,7 +43,6 @@
 | B-10 | Captura de tela (foto) · iPadOS (v2) | PO |
 | B-11 | Intervalos contínuos de fps: expor valores intermediários (`ponytail:` em UvcDescriptors) | dev |
 | B-15 | Validar em TV/D-pad e TalkBack: foco volta ao esconder overlay, Back no painel, leitura do switch (T-15) | qa |
-| B-16 | Assinatura estável no CI (keystore em GitHub Secret) para APKs de runs diferentes instalarem por cima | dev |
 
 ## Bugs abertos
 - Nenhum bloqueante ou alto conhecido. Pendentes de aparelho: T-01..T-16.
