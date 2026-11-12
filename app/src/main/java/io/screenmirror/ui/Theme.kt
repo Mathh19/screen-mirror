@@ -57,6 +57,8 @@ object Tokens {
     const val FadeMs = 200
     const val OverlayTimeoutMs = 4_000L
     const val PulseMs = 1_000
+    const val PulseMinAlpha = 0.25f
+    const val TimerTickMs = 500L
 }
 
 /** Satoshi, fetched at build time (see app/build.gradle.kts). */

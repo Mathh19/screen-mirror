@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.selectable
@@ -62,7 +63,7 @@ fun SectionLabel(text: String) = Text(text.uppercase(), style = Type.Label)
 
 /** Focus ring for D-pad / keyboard navigation (CA-05). */
 @Composable
-private fun focusRing(interaction: MutableInteractionSource, shape: Shape): Modifier {
+internal fun focusRing(interaction: MutableInteractionSource, shape: Shape): Modifier {
     val focused by interaction.collectIsFocusedAsState()
     return if (focused) Modifier.border(Tokens.FocusStroke, Tokens.Focus, shape) else Modifier
 }
@@ -85,10 +86,10 @@ fun OptionChip(text: String, selected: Boolean, enabled: Boolean = true, onClick
 }
 
 @Composable
-fun RoundButton(description: String, onClick: () -> Unit, content: @Composable () -> Unit) {
+fun RoundButton(description: String, onClick: () -> Unit, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
     val interaction = remember { MutableInteractionSource() }
     Box(
-        Modifier
+        modifier
             .size(Tokens.FloatingButton)
             .clip(CircleShape)
             .background(Tokens.Surface)
@@ -98,6 +99,23 @@ fun RoundButton(description: String, onClick: () -> Unit, content: @Composable (
             .semantics { contentDescription = description },
         contentAlignment = Alignment.Center,
     ) { content() }
+}
+
+/** Full-width text action (e.g. "Licenças de código aberto"). */
+@Composable
+fun ListButton(text: String, onClick: () -> Unit) {
+    val interaction = remember { MutableInteractionSource() }
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .defaultMinSize(minHeight = Tokens.Touch)
+            .clip(ChipShape)
+            .border(Tokens.Stroke, Tokens.SurfaceStroke, ChipShape)
+            .then(focusRing(interaction, ChipShape))
+            .clickable(interactionSource = interaction, indication = null, role = Role.Button, onClick = onClick)
+            .padding(horizontal = Tokens.Md),
+        contentAlignment = Alignment.CenterStart,
+    ) { Text(text, style = Type.Body) }
 }
 
 /** Idle: red dot. Recording: red rounded square. */
@@ -125,7 +143,7 @@ fun RecordButton(recording: Boolean, enabled: Boolean, onClick: () -> Unit) {
 fun PulsingDot(color: Color, pulsing: Boolean) {
     val alpha = if (pulsing) {
         val t = rememberInfiniteTransition(label = "pulse")
-        t.animateFloat(1f, 0.25f, infiniteRepeatable(tween(Tokens.PulseMs), RepeatMode.Reverse), label = "alpha").value
+        t.animateFloat(1f, Tokens.PulseMinAlpha, infiniteRepeatable(tween(Tokens.PulseMs), RepeatMode.Reverse), label = "alpha").value
     } else 1f
     Box(Modifier.size(Tokens.Sm + Tokens.Xs / 2).alpha(alpha).clip(CircleShape).background(color))
 }

@@ -53,6 +53,17 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.input.InputMode
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalInputModeManager
+import androidx.compose.ui.res.stringResource
+import io.screenmirror.R
 import io.screenmirror.app.Connection
 import io.screenmirror.app.MonitorController
 import io.screenmirror.app.Notice
@@ -72,13 +83,22 @@ fun MonitorScreen(c: MonitorController) {
     var overlay by remember { mutableStateOf(true) }
     var panel by remember { mutableStateOf(false) }
     var touchedAt by remember { mutableLongStateOf(0L) }
+    var overlayFocused by remember { mutableStateOf(false) }
+    // CA-05: focus only counts in keyboard/D-pad mode; a touch keeps hiding the overlay normally.
+    val dpadFocused = overlayFocused && LocalInputModeManager.current.inputMode == InputMode.Keyboard
+    val settingsFocus = remember { FocusRequester() }
+    var restoreFocus by remember { mutableStateOf(false) }
 
-    // RF-07: overlay hides after a timeout, never while the panel is open or without signal.
-    LaunchedEffect(overlay, panel, touchedAt, streaming) {
-        if (overlay && !panel && streaming) {
+    // RF-07: overlay hides after a timeout, never while the panel is open, a control has D-pad focus, or without signal.
+    LaunchedEffect(overlay, panel, touchedAt, streaming, dpadFocused) {
+        if (overlay && !panel && streaming && !dpadFocused) {
             delay(Tokens.OverlayTimeoutMs)
             overlay = false
         }
+    }
+    // CA-05: closing the panel from inside it hands focus back to "Ajustes" (composed again in this same frame).
+    LaunchedEffect(restoreFocus) {
+        if (restoreFocus) { settingsFocus.requestFocus(); restoreFocus = false }
     }
     LaunchedEffect(s.notice) {
         // Errors stay until dismissed; informative notices auto-hide.
@@ -101,7 +121,10 @@ fun MonitorScreen(c: MonitorController) {
             enter = fadeIn(tween(Tokens.FadeMs)),
             exit = fadeOut(tween(Tokens.FadeMs)),
         ) {
-            Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(Tokens.Lg)) {
+            Box(
+                Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(Tokens.Lg)
+                    .onFocusChanged { overlayFocused = it.hasFocus },
+            ) {
                 // Wide layout: keep pill and buttons clear of the side panel.
                 val clearPanel = if (panel && !compact) Modifier.padding(end = Tokens.SidePanelWidth + Tokens.Lg) else Modifier
                 Column(Modifier.align(Alignment.TopCenter).then(clearPanel), horizontalAlignment = Alignment.CenterHorizontally,
@@ -115,10 +138,15 @@ fun MonitorScreen(c: MonitorController) {
                         horizontalArrangement = Arrangement.spacedBy(Tokens.Lg),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        RoundButton("Ajustes", onClick = { panel = !panel; touchedAt = SystemClock.elapsedRealtime() }) {
+                        RoundButton(
+                            "Ajustes",
+                            onClick = { panel = !panel; touchedAt = SystemClock.elapsedRealtime() },
+                            modifier = Modifier.focusRequester(settingsFocus),
+                        ) {
                             Icon(Icons.Filled.Settings, contentDescription = null, tint = Tokens.TextPrimary)
                         }
                         RecordButton(s.recording, enabled = streaming) { c.toggleRecording() }
+                        if (s.recording) Pill { RecordingTimer(s.recordingSince) }
                     }
                 }
                 if (panel && streaming) {
@@ -127,7 +155,7 @@ fun MonitorScreen(c: MonitorController) {
                     } else {
                         Modifier.align(Alignment.CenterEnd).width(Tokens.SidePanelWidth).fillMaxHeight()
                     }
-                    SettingsPanel(s, c, panelModifier.pointerInput(Unit) { detectTapGestures { } }) { panel = false }
+                    SettingsPanel(s, c, panelModifier.pointerInput(Unit) { detectTapGestures { } }) { panel = false; restoreFocus = true }
                 }
             }
         }
@@ -154,15 +182,14 @@ private fun StatusPill(s: UiState, compact: Boolean) = Pill {
     PulsingDot(if (s.recording) Tokens.Record else Tokens.Live, pulsing = s.recording)
     Text("${s.mode?.label ?: ""} · ${s.fps} fps", style = Type.Body)
     if (!compact) Text("${s.measuredFps} fps reais", style = Type.Caption)
-    if (s.recording) RecordingTimer(s.recordingSince)
 }
 
 @Composable
 private fun RecordingTimer(since: Long) {
     var now by remember { mutableLongStateOf(SystemClock.elapsedRealtime()) }
-    LaunchedEffect(since) { while (true) { now = SystemClock.elapsedRealtime(); delay(500) } }
+    LaunchedEffect(since) { while (true) { now = SystemClock.elapsedRealtime(); delay(Tokens.TimerTickMs) } }
     val secs = ((now - since) / 1000).coerceAtLeast(0)
-    Text("%02d:%02d".format(secs / 60, secs % 60), style = Type.Body.copy(color = Tokens.Record))
+    Text("%02d:%02d".format(secs / 60, secs % 60), style = Type.Metric)
 }
 
 @Composable
@@ -199,10 +226,14 @@ private fun NoticeCard(notice: Notice, onDismiss: () -> Unit) {
 
 @Composable
 private fun SettingsPanel(s: UiState, c: MonitorController, modifier: Modifier, onClose: () -> Unit) {
+    val firstControl = remember { FocusRequester() }
+    LaunchedEffect(Unit) { firstControl.requestFocus() } // CA-05: D-pad lands inside the panel
+    var licenses by remember { mutableStateOf(false) }
+    if (licenses) LicensesPanel { licenses = false }
     GlassCard(modifier.verticalScroll(rememberScrollState())) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Ajustes", style = Type.Title, modifier = Modifier.weight(1f))
-            RoundButton("Fechar ajustes", onClick = onClose) {
+            RoundButton("Fechar ajustes", onClick = onClose, modifier = Modifier.focusRequester(firstControl)) {
                 Icon(Icons.Filled.Close, contentDescription = null, tint = Tokens.TextPrimary)
             }
         }
@@ -235,24 +266,41 @@ private fun SettingsPanel(s: UiState, c: MonitorController, modifier: Modifier, 
         SectionLabel("Áudio")
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Som da placa", style = Type.Body, modifier = Modifier.weight(1f))
+            val switchInteraction = remember { MutableInteractionSource() }
             Switch(
                 checked = s.audioOn,
                 onCheckedChange = c::setAudioOn,
                 enabled = !locked,
                 colors = SwitchDefaults.colors(checkedTrackColor = Tokens.Accent, checkedThumbColor = Tokens.TextPrimary),
-                modifier = Modifier.semantics { contentDescription = "Som da placa" },
+                interactionSource = switchInteraction,
+                modifier = Modifier.then(focusRing(switchInteraction, CircleShape)).semantics { contentDescription = "Som da placa" },
             )
         }
         audioStatus(s.audio)?.let { Text(it, style = Type.Label.copy(color = Tokens.Warning)) }
+        val sliderInteraction = remember { MutableInteractionSource() }
         Slider(
             value = s.volume,
             onValueChange = c::setVolume,
             enabled = s.audioOn,
             colors = SliderDefaults.colors(thumbColor = Tokens.AccentAlt, activeTrackColor = Tokens.Accent),
-            modifier = Modifier.semantics { contentDescription = "Volume" },
+            interactionSource = sliderInteraction,
+            modifier = Modifier.then(focusRing(sliderInteraction, RoundedCornerShape(Tokens.RadiusChip)))
+                .semantics { contentDescription = "Volume" },
         )
+
+        SectionLabel("Sobre")
+        Text("${stringResource(R.string.app_name)} ${appVersion()}", style = Type.Body)
+        ListButton("Licenças de código aberto") { licenses = true }
         Spacer(Modifier.heightIn(min = Tokens.Xs))
     }
+}
+
+// getPackageInfo(String, Int) is deprecated on API 33+ but still correct; our own package never throws.
+@Suppress("DEPRECATION")
+@Composable
+private fun appVersion(): String {
+    val context = LocalContext.current
+    return remember { context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "" }
 }
 
 private fun audioStatus(result: AudioMonitor.Result?) = when (result) {
