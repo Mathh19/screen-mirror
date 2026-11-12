@@ -20,9 +20,9 @@ jobs:
       - name: Rust stable
         run: rustup toolchain install stable --profile minimal --no-self-update && rustup default stable
       - name: Test
-        run: cargo test
+        run: cargo test --locked
       - name: Audit dependencies (S-10)
-        # Runs after `cargo test`, which generates Cargo.lock (not committed).
+        # Checks the committed Cargo.lock against the RustSec advisory database.
         run: |
           cargo install cargo-audit --version =0.22.2 --locked
           cargo audit
@@ -45,10 +45,10 @@ jobs:
         run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;27.2.12479018" > /dev/null
       - uses: gradle/actions/setup-gradle@748248ddd2a24f49513d8f472f81c3a07d4d50e1 # v4.4.4
         with:
-          gradle-version: 8.11.1
-      # preBuild runs cargoBuild (cargo ndk) and satoshiFonts (downloads from Fontshare, SHA-256 checked).
-      - name: Unit tests + debug APK
-        run: gradle :app:testDebugUnitTest :app:assembleDebug
+          validate-wrappers: true # rejects a tampered gradle-wrapper.jar
+      # preBuild runs cargoBuild (cargo ndk --locked) and satoshiFonts (downloads from Fontshare, SHA-256 checked).
+      - name: Lint + unit tests + debug APK
+        run: ./gradlew :app:lintDebug :app:testDebugUnitTest :app:assembleDebug
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: app-debug
