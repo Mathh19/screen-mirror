@@ -13,7 +13,7 @@ import androidx.compose.ui.unit.sp
 /** Design tokens — single source for every visual value (docs/DESIGN_SYSTEM.md). */
 object Tokens {
     val Bg = Color(0xFF07080D)
-    val Surface = Color(0xC7141725) // 78 %
+    val Surface = Color(0xE6141725) // 90 %: keeps TextSecondary ≥ 4.5:1 over bright video
     val SurfaceStroke = Color(0x14FFFFFF) // 8 %
     val TextPrimary = Color(0xFFF4F5FA)
     val TextSecondary = Color(0xFF9AA0B8)
@@ -23,6 +23,8 @@ object Tokens {
     val Record = Color(0xFFFF4D6D)
     val Warning = Color(0xFFFBBF24)
     val Gradient = Brush.linearGradient(listOf(Accent, AccentAlt))
+    val OnGradient = Bg // ≥ 4.6:1 across the whole gradient
+    val Focus = TextPrimary // visible on gradient and glass alike
 
     val Xs = 4.dp
     val Sm = 8.dp

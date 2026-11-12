@@ -15,13 +15,15 @@ cards translúcidos, acentos em gradiente violeta→ciano, números grandes em d
 | Token | Hex | Uso |
 |---|---|---|
 | `bg` | `#07080D` | fundo/letterbox (quase preto, não cansa em tela OLED) |
-| `surface` | `#141725` @ 78% | cards/painéis de vidro |
+| `surface` | `#141725` @ 90% | cards/painéis de vidro (90% garante contraste sobre vídeo claro) |
 | `surfaceStroke` | `#FFFFFF` @ 8% | borda 1dp dos cards |
 | `textPrimary` | `#F4F5FA` | texto principal (contraste 17:1 sobre bg) |
 | `textSecondary` | `#9AA0B8` | rótulos (contraste 7.6:1) |
 | `accent` | `#7C5CFF` | seleção, foco, botões primários |
 | `accentAlt` | `#22D3EE` | segundo ponto do gradiente, métricas |
 | `gradient` | `accent → accentAlt` 135° | chip ativo, slider, destaque de métrica |
+| `onGradient` | = `bg` | texto sobre o gradiente (≥4.6:1) |
+| `focus` | = `textPrimary` | anel de foco D-pad (visível sobre gradiente e vidro) |
 | `live` | `#34D399` | "sinal OK" |
 | `record` | `#FF4D6D` | gravação/erro |
 | `warning` | `#FBBF24` | avisos (formato não suportado, pouco espaço) |
@@ -58,7 +60,9 @@ cards translúcidos, acentos em gradiente violeta→ciano, números grandes em d
 | < 600dp (celular retrato) | bottom sheet, altura até 70%, rolável |
 | ≥ 600dp (paisagem/tablet/TV) | painel lateral direito 360dp |
 - Respeitar `WindowInsets` (notch/cortes) nos controles; o vídeo ocupa a tela toda.
-- TV/D-pad: todos os controles focáveis, foco visível (borda `accent` 2dp).
+- TV/D-pad: todos os controles focáveis, foco visível (borda `focus` 2dp).
+- Painel lateral aberto (≥600dp): pill e botões se deslocam para não ficarem cobertos.
+- Avisos de **erro** ficam até serem tocados; informativos somem em 4 s.
 
 ## Checklist de fidelidade (Design revisa o PR do Dev)
 - [ ] Nenhuma cor/dp literal fora de `Theme.kt`.

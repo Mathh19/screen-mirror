@@ -59,7 +59,7 @@ fun SectionLabel(text: String) = Text(text.uppercase(), style = Type.Label)
 @Composable
 private fun focusRing(interaction: MutableInteractionSource, shape: Shape): Modifier {
     val focused by interaction.collectIsFocusedAsState()
-    return if (focused) Modifier.border(Tokens.FocusStroke, Tokens.Accent, shape) else Modifier
+    return if (focused) Modifier.border(Tokens.FocusStroke, Tokens.Focus, shape) else Modifier
 }
 
 @Composable
@@ -76,7 +76,7 @@ fun OptionChip(text: String, selected: Boolean, enabled: Boolean = true, onClick
             .selectable(selected, enabled = enabled, role = Role.RadioButton, interactionSource = interaction, indication = null, onClick = onClick)
             .padding(horizontal = Tokens.Md),
         contentAlignment = Alignment.Center,
-    ) { Text(text, style = Type.Body) }
+    ) { Text(text, style = if (selected) Type.Body.copy(color = Tokens.OnGradient) else Type.Body) }
 }
 
 @Composable
@@ -126,10 +126,10 @@ fun PulsingDot(color: Color, pulsing: Boolean) {
 }
 
 @Composable
-fun Pill(content: @Composable () -> Unit) {
+fun Pill(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
     val shape = RoundedCornerShape(Tokens.RadiusChip)
     Row(
-        Modifier.clip(shape).background(Tokens.Surface).border(Tokens.Stroke, Tokens.SurfaceStroke, shape)
+        modifier.clip(shape).background(Tokens.Surface).border(Tokens.Stroke, Tokens.SurfaceStroke, shape)
             .padding(horizontal = Tokens.Md, vertical = Tokens.Sm),
         horizontalArrangement = Arrangement.spacedBy(Tokens.Sm),
         verticalAlignment = Alignment.CenterVertically,

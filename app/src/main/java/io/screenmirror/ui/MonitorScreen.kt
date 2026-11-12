@@ -8,6 +8,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -49,6 +50,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.viewinterop.AndroidView
@@ -80,7 +82,8 @@ fun MonitorScreen(c: MonitorController) {
         }
     }
     LaunchedEffect(s.notice) {
-        if (s.notice != null) { delay(Tokens.OverlayTimeoutMs); c.dismissNotice() }
+        // Errors stay until dismissed; informative notices auto-hide.
+        if (s.notice != null && !s.notice.isError) { delay(Tokens.OverlayTimeoutMs); c.dismissNotice() }
     }
 
     BoxWithConstraints(
@@ -100,14 +103,16 @@ fun MonitorScreen(c: MonitorController) {
             exit = fadeOut(tween(Tokens.FadeMs)),
         ) {
             Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(Tokens.Lg)) {
-                Column(Modifier.align(Alignment.TopCenter), horizontalAlignment = Alignment.CenterHorizontally,
+                // Wide layout: keep pill and buttons clear of the side panel.
+                val clearPanel = if (panel && !compact) Modifier.padding(end = Tokens.SidePanelWidth + Tokens.Lg) else Modifier
+                Column(Modifier.align(Alignment.TopCenter).then(clearPanel), horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(Tokens.Sm)) {
-                    if (streaming) StatusPill(s)
-                    s.notice?.let { NoticeCard(it) }
+                    if (streaming) StatusPill(s, compact)
+                    s.notice?.let { NoticeCard(it, c::dismissNotice) }
                 }
                 if (streaming && !(panel && compact)) {
                     Row(
-                        Modifier.align(if (compact) Alignment.BottomCenter else Alignment.BottomEnd),
+                        Modifier.align(if (compact) Alignment.BottomCenter else Alignment.BottomEnd).then(clearPanel),
                         horizontalArrangement = Arrangement.spacedBy(Tokens.Lg),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -146,10 +151,10 @@ private fun VideoSurface(renderer: FrameRenderer) = AndroidView(
 )
 
 @Composable
-private fun StatusPill(s: UiState) = Pill {
+private fun StatusPill(s: UiState, compact: Boolean) = Pill {
     PulsingDot(if (s.recording) Tokens.Record else Tokens.Live, pulsing = s.recording)
     Text("${s.mode?.label ?: ""} · ${s.fps} fps", style = Type.Body)
-    Text("${s.measuredFps} fps reais", style = Type.Label)
+    if (!compact) Text("${s.measuredFps} fps reais", style = Type.Label)
     if (s.recording) RecordingTimer(s.recordingSince)
 }
 
@@ -176,7 +181,7 @@ private fun EmptyState(connection: Connection) = Box(Modifier.fillMaxSize().padd
 }
 
 @Composable
-private fun NoticeCard(notice: Notice) {
+private fun NoticeCard(notice: Notice, onDismiss: () -> Unit) {
     val (text, color) = when (notice) {
         Notice.RECORDING_SAVED -> "Gravação salva em Filmes/ScreenMirror" to Tokens.Live
         Notice.RECORDING_FAILED -> "Não foi possível gravar nesta resolução" to Tokens.Record
@@ -185,8 +190,9 @@ private fun NoticeCard(notice: Notice) {
         Notice.NO_SUPPORTED_FORMAT -> "A placa não oferece MJPEG — formato ainda não suportado" to Tokens.Warning
         Notice.OPEN_FAILED -> "Não foi possível abrir a placa" to Tokens.Record
         Notice.MODE_FAILED -> "A placa recusou essa resolução/fps" to Tokens.Warning
+        Notice.PERMISSION_DENIED -> "Permissão negada — reconecte a placa para tentar de novo" to Tokens.Warning
     }
-    Pill {
+    Pill(Modifier.clickable(role = Role.Button, onClickLabel = "Dispensar", onClick = onDismiss)) {
         PulsingDot(color, pulsing = false)
         Text(text, style = Type.Body)
     }
