@@ -3,10 +3,12 @@
 Guia para instalar o Screen Mirror num aparelho real e validar com uma placa de captura.
 Para os casos de teste em si, use [QA.md](QA.md). Este guia cobre como chegar até lá.
 
-## 0. Antes de tudo: o CI precisa estar verde
-O APK só existe se o build passar. Abra **https://github.com/Mathh19/screen-mirror/actions** e confira se o último
-run do workflow **CI** na branch `feat/mvp` terminou com ✅. Se falhou, cole o log do job vermelho numa sessão do
-Claude Code (`/cycle`): as falhas viram correções antes do teste.
+## Resumo (caminho mais curto)
+1. No celular, abra o navegador **logado no GitHub** → **https://github.com/Mathh19/screen-mirror/releases/latest**.
+2. Toque em `ScreenMirror-vX.Y.Z.apk` → baixe → abra o arquivo → **Instalar**.
+3. Ligue fonte HDMI → placa → OTG → celular, aceite as permissões (**Câmera**, **USB**, **Microfone**). Pronto.
+
+Os detalhes de cada passo estão abaixo.
 
 ## 1. O que você precisa
 | Item | Detalhe |
@@ -15,37 +17,42 @@ Claude Code (`/cycle`): as falhas viram correções antes do teste.
 | Placa de captura HDMI→USB | MS2109 (USB 2.0) ou MS2130 (USB 3.0); qualquer UVC com MJPEG |
 | Adaptador OTG | USB-A fêmea → USB-C, se a placa tiver plugue USB-A |
 | Fonte HDMI | notebook, console, Raspberry Pi, câmera… |
+| Conta GitHub logada no celular | o repositório é **privado**: sem login o link da release dá 404 |
 | (Opcional) PC com `adb` | para ver logs se algo der errado ([seção 5](#5-se-der-erro-coletar-logs)) |
 
 > Dica: alguns celulares (Xiaomi, Oppo, Realme) têm **OTG desligado por padrão**: *Configurações › Conexões/Recursos
 > adicionais › OTG*. Ele desliga sozinho após alguns minutos sem uso.
 
 ## 2. Baixar o APK
-**Opção mais fácil — direto no celular, pelas Releases:** no navegador do celular, logado no GitHub (repo privado),
-abra **https://github.com/Mathh19/screen-mirror/releases/latest** e toque em `ScreenMirror-vX.Y.Z.apk`.
-Versões novas instalam por cima, sem desinstalar. Como publicar uma versão: [RELEASE.md](RELEASE.md).
+**Recomendado — Releases (versão assinada, atualiza por cima):**
+1. No navegador do celular, entre em **github.com** com sua conta (uma vez só).
+2. Abra **https://github.com/Mathh19/screen-mirror/releases/latest**.
+3. Em *Assets*, toque em **`ScreenMirror-vX.Y.Z.apk`**. Se o Chrome avisar *"este tipo de arquivo pode ser perigoso"*,
+   toque em **Baixar mesmo assim** (é o aviso padrão para qualquer APK fora da Play Store).
+4. (Opcional) Compare o SHA-256 com o arquivo `.sha256` da mesma release.
 
-**Opção A — build de teste do CI (para testar um commit que ainda não virou release):**
-1. Em *Actions*, abra o run ✅ mais recente da `feat/mvp`.
-2. No fim da página, em **Artifacts**, baixe **`app-debug`** (vem em `.zip`).
-3. Extraia o `app-debug.apk`.
+Se *Actions › Release* estiver vermelho ou a release não aparecer, a versão não foi publicada: veja [RELEASE.md](RELEASE.md).
 
-**Opção B — compilar no PC (ambiente já instalado nesta máquina):** `./gradlew :app:assembleDebug` na pasta do projeto
-e use `app/build/outputs/apk/debug/app-debug.apk`. Com o celular conectado por adb: `./gradlew :app:installDebug`.
+**Alternativa — build de teste do CI** (um commit que ainda não virou release; APK de *debug*):
+*Actions* › run ✅ do workflow **CI** › *Artifacts* › **`app-debug`** (.zip) → extraia o `app-debug.apk` e envie ao celular.
+
+**Alternativa — compilar no PC:** `./gradlew :app:assembleDebug` → `app/build/outputs/apk/debug/app-debug.apk`,
+ou com o celular no adb: `./gradlew :app:installDebug`.
 
 ## 3. Instalar no celular
-**Pelo próprio celular (sem PC):**
-1. Envie o `app-debug.apk` para o celular (Google Drive, cabo, Telegram “mensagens salvas”…).
-2. Toque no arquivo. O Android vai pedir para **permitir instalar apps desconhecidos** para o app que abriu o arquivo
-   (Arquivos, Drive…). Permita e volte.
+1. Abra o APK baixado (notificação do download ou app *Arquivos › Downloads*).
+2. Na primeira vez, o Android pede para **permitir instalar apps desconhecidos** para o navegador/app que abriu o arquivo.
+   Permita e volte.
 3. Toque em **Instalar**. Se o Play Protect avisar "app não verificado", toque em *Mais detalhes › Instalar assim mesmo*
    (esperado: o APK não vem da Play Store).
 
-**Pelo PC (com `adb`):** `adb install -r app-debug.apk`
+**Pelo PC (com `adb`):** `adb install -r ScreenMirror-vX.Y.Z.apk`
 
-> ⚠️ **Atualizando para um APK de outro run do CI:** cada run assina o APK de debug com uma chave diferente.
-> Se o Android disser *"App não instalado"* / *"conflito com pacote existente"*, **desinstale o Screen Mirror** e instale de novo.
-> (Configurações salvas são perdidas; gravações na galeria ficam.)
+**Atualizar:** baixe a release nova e instale por cima. Configurações e gravações são mantidas.
+
+> ⚠️ **Trocando entre APK de release e APK de debug** (ou entre debugs de runs diferentes do CI): as chaves de assinatura
+> são diferentes. Se o Android disser *"App não instalado"* / *"conflito com pacote existente"*, **desinstale o
+> Screen Mirror** e instale de novo. As configurações salvas são perdidas; as gravações na galeria ficam.
 
 ## 4. Primeiro uso
 1. Ligue a fonte HDMI na placa e a placa no celular (pelo OTG).
