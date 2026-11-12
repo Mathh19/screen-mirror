@@ -10,7 +10,7 @@ crate-type = ["cdylib", "rlib"]
 
 [dependencies]
 # Pinned exact versions (S-10). Both are widely used and actively maintained.
-jni = { version = "=0.21.1", default-features = false }
+jni = { version = "=0.22.4", default-features = false }
 libc = "=0.2.169"
 
 [profile.release]
