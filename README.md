@@ -94,6 +94,7 @@ e a extrai para `app/build/generated/fontRes`. Os arquivos da fonte nunca vão p
 cd native && cargo test             # montagem de quadros UVC, limites, pacotes malformados
 ./gradlew :app:testDebugUnitTest    # parser de descritores (inclusive entradas hostis), regras, probe/commit
 ```
+CI (testes Rust + `cargo audit`, testes Kotlin e APK debug): [.github/workflows/ci.yml](.github/workflows/ci.yml).
 Roteiro de testes manuais em aparelho: [docs/QA.md](docs/QA.md).
 
 ## Segurança
