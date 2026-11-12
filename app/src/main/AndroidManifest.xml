@@ -6,6 +6,7 @@
     <uses-feature android:name="android.software.leanback" android:required="false" />
 
     <uses-feature android:name="android.hardware.camera" android:required="false" />
+    <uses-feature android:name="android.hardware.microphone" android:required="false" />
 
     <!-- No INTERNET (RN-09 / S-06). CAMERA: Android 9+ denies USB access to video-class devices without it. -->
     <uses-permission android:name="android.permission.CAMERA" />
@@ -19,6 +20,8 @@
 
     <application
         android:allowBackup="false"
+        android:dataExtractionRules="@xml/data_extraction_rules"
+        android:banner="@drawable/tv_banner"
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher"
         android:label="@string/app_name"

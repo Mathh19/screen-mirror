@@ -63,9 +63,9 @@ class MainActivity : ComponentActivity() {
             addAction(ACTION_USB_PERMISSION)
             addAction(UsbManager.ACTION_USB_DEVICE_DETACHED)
         }
-        // S-05: only the system and this app can deliver these broadcasts.
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) registerReceiver(usbReceiver, filter, RECEIVER_NOT_EXPORTED)
-        else registerReceiver(usbReceiver, filter, INTERNAL_BROADCAST, null)
+        // S-05: only the system and this app can deliver these broadcasts — NOT_EXPORTED on API 33+,
+        // signature permission on API 29-32 (where the flag is ignored).
+        registerReceiver(usbReceiver, filter, INTERNAL_BROADCAST, null, RECEIVER_NOT_EXPORTED)
 
         setContent { AppTheme { MonitorScreen(controller) } }
     }
