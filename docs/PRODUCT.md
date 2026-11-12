@@ -1,0 +1,62 @@
+# Produto — Screen Mirror
+
+> Dono: **PO**. Fonte da verdade para regras de negócio. Mudou regra? Atualize aqui e cite o ID no commit.
+
+## Visão
+Usar qualquer aparelho Android com tela como **monitor HDMI portátil**: console, câmera, notebook, Raspberry Pi
+→ cabo HDMI → placa de captura USB (UVC) → OTG → aparelho. Baixa latência, áudio no próprio aparelho, gravação.
+
+## Personas
+- **Gamer/streamer portátil**: quer latência baixa e 60 fps.
+- **Técnico/maker**: liga Raspberry/servidor sem monitor; quer "plugar e ver".
+- **Criador de conteúdo**: usa câmera via HDMI e grava o que vê.
+
+## Requisitos funcionais
+| ID | Requisito |
+|---|---|
+| RF-01 | Detectar placa de captura UVC ao conectar (abrir o app automaticamente se o usuário permitir). |
+| RF-02 | Listar **resoluções** suportadas pela placa e permitir trocar em tempo real. |
+| RF-03 | Listar **taxas de quadros** suportadas para a resolução escolhida e permitir trocar. |
+| RF-04 | **Tamanho de tela**: modos Ajustar (letterbox), Preencher (corta), Esticar, 1:1 (pixel nativo). |
+| RF-05 | **Áudio** da placa reproduzido no aparelho: ligar/desligar e volume próprio. |
+| RF-06 | **Gravação** do sinal recebido (vídeo + áudio) em MP4, salvo na galeria (Filmes/ScreenMirror). |
+| RF-07 | Tela cheia imersiva; controles aparecem ao tocar e somem sozinhos. |
+| RF-08 | Lembrar última configuração (resolução, fps, modo de tela, áudio, volume). |
+| RF-09 | Indicadores: resolução/fps ativos, fps real medido, tempo de gravação. |
+
+## Regras de negócio
+| ID | Regra |
+|---|---|
+| RN-01 | Só exibir resoluções/fps que a placa **anuncia** nos descritores; nunca valores inventados. |
+| RN-02 | Formato de vídeo suportado no MVP: **MJPEG**. Formatos não suportados (YUY2/NV12/H.264) aparecem desabilitados com aviso. |
+| RN-03 | Se a última configuração salva não existir na placa conectada, usar a **maior resolução MJPEG** com o **maior fps** disponível. |
+| RN-04 | Trocar resolução/fps **durante gravação** não é permitido: controles ficam desabilitados com dica "pare a gravação". |
+| RN-05 | Gravação usa a resolução e fps **da fonte** (não a da tela do aparelho); H.264 + AAC 48 kHz. |
+| RN-06 | Áudio desligado ⇒ gravação sem trilha de áudio. Sem permissão de microfone ⇒ áudio indisponível, vídeo segue funcionando. |
+| RN-07 | Desconectar a placa durante gravação ⇒ finalizar e **salvar** o arquivo (nunca perder o que já foi gravado). |
+| RN-08 | Pouco espaço (< 500 MB livres) ⇒ não iniciar gravação e avisar. |
+| RN-09 | Nenhum dado sai do aparelho: sem internet, sem analytics, sem conta. |
+| RN-10 | Uma placa por vez. |
+| RN-11 | Tela não apaga enquanto houver sinal. |
+
+## Critérios de aceite (MVP)
+- CA-01: Placa MS2109 (ou similar MJPEG) em 1920×1080@30 exibe imagem estável por 30 min sem crash.
+- CA-02: Latência percebida (vídeo) ≤ 150 ms em aparelho médio (Snapdragon 7xx ou equivalente).
+- CA-03: Troca de resolução aplica em ≤ 2 s.
+- CA-04: Arquivo gravado abre na galeria com áudio sincronizado (desvio ≤ 100 ms).
+- CA-05: Layout utilizável de 4,7" retrato a tablet 12" paisagem e TV (D-pad).
+
+## Fora de escopo (MVP)
+iOS/iPadOS (iPadOS 17+ tem UVC nativo — candidato a v2), YUY2/NV12, captura de screenshot, streaming para rede,
+várias placas simultâneas, edição de vídeo.
+
+## Decisões que só o usuário pode tomar (o PO escala aqui)
+| # | Pergunta | Status |
+|---|---|---|
+| U-01 | Nome final do app e ícone | Pendente — usando "Screen Mirror" |
+| U-02 | Publicar na Play Store? (exige política de privacidade, conta dev) | Pendente |
+| U-03 | Validar paleta: referência do Dribbble não pôde ser lida automaticamente | Pendente — enviar print se quiser fidelidade |
+
+## Log de decisões do PO
+- 2026-11-12: Android primeiro (maior base com USB host/OTG). minSdk 29 (Android 10): MediaStore sem permissão de armazenamento, cobre ~90% dos aparelhos ativos.
+- 2026-11-12: MJPEG-only no MVP — é o formato de 1080p em praticamente todas as placas baratas.

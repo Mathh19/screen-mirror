@@ -1,0 +1,71 @@
+# Arquitetura
+
+> Dono: **Dev**. Mudança estrutural ou nova dependência ⇒ novo ADR aqui.
+
+## ADR-001 — Stack: Kotlin (app) + Rust (núcleo USB nativo)
+**Problema técnico central:** placas de captura HDMI→USB (MS2109, MS2130…) entregam vídeo por **transferência isócrona**.
+A API Java `UsbDeviceConnection` só faz control/bulk/interrupt — **isócrono exige código nativo** falando com o
+`usbfs` do kernel via `ioctl`. Por isso apps como "USB Camera" usam libusb/libuvc em C.
+
+| Opção | Prós | Contras | Veredito |
+|---|---|---|---|
+| Camera2 API "EXTERNAL" | zero código nativo | só funciona se o fabricante habilitar o HAL — maioria dos celulares não | ❌ como base |
+| libusb + libuvc (C) via NDK | maduro, usado pelo mercado | C parseando dados de um dispositivo não confiável = risco de memória; libuvc com manutenção irregular | ❌ |
+| Flutter / React Native | UI multiplataforma | ainda precisam do mesmo núcleo nativo + ponte extra; iOS não ajuda (USB host bloqueado no iPhone) | ❌ |
+| **Kotlin + Rust (usbfs direto)** | Rust = segurança de memória no parser de pacotes; sem libusb/libuvc; toolchain oficial (rustup, cargo-ndk) | requer rustup + NDK no build | ✅ |
+
+**Divisão de responsabilidades (mínimo nativo possível):**
+- **Rust** (`native/`): só o que a plataforma não faz — fila de URBs isócronos/bulk via `usbfs`, parse do cabeçalho
+  de payload UVC e montagem de quadros com limite de memória. Crates: `jni`, `libc` (mantidos, amplamente usados).
+- **Kotlin** (`app/`): permissões, descritores, negociação probe/commit (control transfer pela API oficial),
+  decodificação MJPEG com `BitmapFactory` (libjpeg-turbo do sistema), render, áudio, gravação, UI.
+
+## ADR-002 — Áudio pela pilha nativa do Android
+O kernel do Android já expõe a interface de áudio (UAC) da placa como `AudioDeviceInfo.TYPE_USB_DEVICE`.
+`AudioRecord` (dispositivo preferido = placa) → `AudioTrack` low-latency. Zero código de UAC próprio.
+Só a interface de **vídeo** é reivindicada pelo app; a de áudio fica com o kernel.
+
+## ADR-003 — Render e gravação via `Surface.lockHardwareCanvas`
+Quadro decodificado (Bitmap reutilizado) é desenhado pela GPU no `SurfaceView` (preview) e, gravando,
+na `Surface` de entrada do encoder H.264 (`MediaCodec`). Escala/recorte (RF-04) = retângulo de destino do `drawBitmap`.
+Áudio PCM é duplicado (tee) para o encoder AAC. `MediaMuxer` → MP4 em `MediaStore` (sem permissão de armazenamento).
+`ponytail:` upload de textura por quadro; se 4K60 for requisito, migrar para decodificação direto em textura (GLES/Vulkan).
+
+## ADR-004 — UI Jetpack Compose + Material 3, sem ViewModel
+Activity declara `configChanges` (rotação não reinicia o stream). Estado vive em `MonitorController`
+(classe simples, dona do ciclo de vida do dispositivo). Persistência: `SharedPreferences`.
+Sem DI framework, sem Room, sem DataStore — não há necessidade hoje.
+
+## Camadas (clean architecture enxuta)
+```
+ui/       Compose: MonitorScreen, Theme (tokens do design system)      → depende de app/, domain/
+app/      MonitorController: orquestra casos de uso, estado observável  → depende de usb/, media/, domain/
+usb/      UvcDescriptors (parser puro), UvcCamera (probe/commit/stream), UvcNative (JNI)
+media/    FrameRenderer, AudioMonitor, Recorder
+domain/   modelos e regras puras (VideoMode, ScaleMode, seleção de modo RN-03, alt setting)
+native/   Rust: usbfs URB loop + montagem de quadros UVC
+```
+Regras de dependência: `domain` não importa Android. `usb`/`media` não conhecem UI.
+
+## Threads e fluxo de dados
+```
+[placa] ─iso URBs─▶ Rust thread "uvc-stream" ─quadro completo (slot "último quadro", descarta antigos)─┐
+                                                                                                     ▼
+                                Kotlin thread "decode": nextFrame() → BitmapFactory(inBitmap) → drawBitmap
+                                                                       ├─▶ SurfaceView (preview)
+                                                                       └─▶ encoder Surface (se gravando)
+[placa áudio] → AudioRecord thread "audio" → AudioTrack (+ tee PCM → encoder AAC se gravando)
+Muxer: sincronizado (lock), inicia quando todas as trilhas têm formato.
+```
+Latência: slot de 1 quadro (sempre o mais novo), buffers de áudio mínimos.
+
+## Interface JNI (`io.screenmirror.usb.UvcNative`)
+| Função | Contrato |
+|---|---|
+| `start(fd, endpoint, packetSize, iso, maxFrameSize): Boolean` | inicia thread; um stream por vez (RN-10) |
+| `nextFrame(buf: ByteArray, timeoutMs): Int` | >0 bytes copiados · 0 timeout · -1 parado/erro · -2 buffer pequeno |
+| `stop()` | idempotente; bloqueia até a thread terminar (antes de fechar a conexão USB) |
+
+## Build
+Gradle (AGP 8.7, Kotlin 2.1, compileSdk 35, minSdk 29). Task `cargoBuild` roda `cargo ndk` antes do `preBuild`
+e joga as `.so` em `app/build/rustJniLibs`. ABIs: arm64-v8a, armeabi-v7a, x86_64.
