@@ -116,6 +116,7 @@ fun MonitorScreen(c: MonitorController) {
             .pointerInput(Unit) { detectTapGestures { overlay = !overlay; if (!overlay) panel = false } },
     ) {
         val compact = maxWidth < Tokens.CompactBreakpoint
+        val sheetMaxHeight = maxHeight * Tokens.SheetMaxHeightFraction
         VideoSurface(c.renderer)
         if (!streaming) EmptyState(s.connection)
 
@@ -151,7 +152,7 @@ fun MonitorScreen(c: MonitorController) {
                 }
                 if (panel && streaming) {
                     val panelModifier = if (compact) {
-                        Modifier.align(Alignment.BottomCenter).fillMaxWidth().heightIn(max = maxHeight * Tokens.SheetMaxHeightFraction)
+                        Modifier.align(Alignment.BottomCenter).fillMaxWidth().heightIn(max = sheetMaxHeight)
                     } else {
                         Modifier.align(Alignment.CenterEnd).width(Tokens.SidePanelWidth).fillMaxHeight()
                     }
