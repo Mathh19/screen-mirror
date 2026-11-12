@@ -1,0 +1,83 @@
+package io.screenmirror.domain
+
+import kotlin.math.abs
+import kotlin.math.min
+import kotlin.math.roundToInt
+
+/** Pure models and business rules — no Android imports (see ARCHITECTURE.md). */
+
+enum class VideoFormat { MJPEG, UNSUPPORTED }
+
+enum class ScaleMode { FIT, FILL, STRETCH, ORIGINAL }
+
+/** One resolution announced by the device, with its UVC indexes and frame intervals (100 ns units). */
+data class VideoMode(
+    val format: VideoFormat,
+    val formatIndex: Int,
+    val frameIndex: Int,
+    val width: Int,
+    val height: Int,
+    val intervals: List<Int>,
+    val maxFrameBytes: Int,
+) {
+    val supported get() = format == VideoFormat.MJPEG && fpsOptions.isNotEmpty()
+
+    /** Distinct fps options, highest first (RF-03 / RN-01). */
+    val fpsOptions: List<Int> get() = intervals.map { fpsOf(it) }.filter { it > 0 }.distinct().sortedDescending()
+
+    fun intervalFor(fps: Int): Int = intervals.minBy { abs(fpsOf(it) - fps) }
+
+    val label get() = "${width}×$height"
+}
+
+fun fpsOf(interval100ns: Int): Int = if (interval100ns <= 0) 0 else (10_000_000.0 / interval100ns).roundToInt()
+
+data class Settings(
+    val width: Int = 0,
+    val height: Int = 0,
+    val fps: Int = 0,
+    val scale: ScaleMode = ScaleMode.FIT,
+    val audioOn: Boolean = true,
+    val volume: Float = 1f,
+)
+
+/** RN-03: saved mode if the device still offers it, else largest MJPEG at its highest fps. */
+fun pickMode(modes: List<VideoMode>, saved: Settings): Pair<VideoMode, Int>? {
+    val usable = modes.filter { it.supported }
+    usable.firstOrNull { it.width == saved.width && it.height == saved.height && saved.fps in it.fpsOptions }
+        ?.let { return it to saved.fps }
+    val best = usable.maxWithOrNull(compareBy<VideoMode> { it.width * it.height }.thenBy { it.fpsOptions.first() })
+        ?: return null
+    return best to best.fpsOptions.first()
+}
+
+/** Effective bytes per iso packet from a raw wMaxPacketSize (high-bandwidth multiplier in bits 11-12). */
+fun packetBytes(wMaxPacketSize: Int): Int = (wMaxPacketSize and 0x7FF) * (((wMaxPacketSize shr 11) and 3) + 1)
+
+data class AltSetting(val alt: Int, val packetBytes: Int)
+
+/** Smallest bandwidth alt setting that fits the negotiated payload; largest one as fallback. */
+fun pickAltSetting(alts: List<AltSetting>, neededBytes: Int): AltSetting? {
+    val candidates = alts.filter { it.packetBytes > 0 }
+    return candidates.filter { it.packetBytes >= neededBytes }.minByOrNull { it.packetBytes }
+        ?: candidates.maxByOrNull { it.packetBytes }
+}
+
+data class Bounds(val left: Float, val top: Float, val right: Float, val bottom: Float)
+
+/** RF-04: where the source frame lands on the destination surface. */
+fun scaleBounds(mode: ScaleMode, srcW: Int, srcH: Int, dstW: Int, dstH: Int): Bounds {
+    val (w, h) = when (mode) {
+        ScaleMode.STRETCH -> dstW.toFloat() to dstH.toFloat()
+        ScaleMode.ORIGINAL -> srcW.toFloat() to srcH.toFloat()
+        ScaleMode.FIT, ScaleMode.FILL -> {
+            val sx = dstW.toFloat() / srcW
+            val sy = dstH.toFloat() / srcH
+            val s = if (mode == ScaleMode.FIT) min(sx, sy) else maxOf(sx, sy)
+            srcW * s to srcH * s
+        }
+    }
+    val left = (dstW - w) / 2
+    val top = (dstH - h) / 2
+    return Bounds(left, top, left + w, top + h)
+}
