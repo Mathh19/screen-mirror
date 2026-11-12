@@ -1,5 +1,6 @@
 import java.security.MessageDigest
 import java.util.Properties
+import java.util.zip.ZipInputStream
 
 plugins {
     id("com.android.application")
@@ -67,34 +68,47 @@ val cargoBuild by tasks.registering(Exec::class) {
     )
 }
 // Satoshi (ITF Free Font License): embedding in our app is allowed, redistributing the files is not,
-// so they are fetched from Fontshare at build time and never committed. Hash pinned (S-10).
-val satoshiZip = layout.buildDirectory.file("downloads/satoshi.zip")
-val satoshiSha256 = "4214cca9eeecf7700053afe61ba6327f15c06fd5e28c74a03209e82bff276d70"
-val downloadSatoshi by tasks.registering {
-    val out = satoshiZip.get().asFile
-    outputs.file(out)
-    onlyIf { !out.exists() }
+// so they are fetched from Fontshare at build time and never committed (ADR-005).
+// Each font file is pinned by SHA-256 (S-10); the zip itself is not, since its packaging may vary.
+val satoshiFontHashes = mapOf(
+    "Satoshi-Regular.otf" to "711c6243cdc5431f9cc966e4de18bfb940365bad81acffd1e7948dbe3f254386",
+    "Satoshi-Medium.otf" to "93330866d109f6b2e298748958ec6fa4010cacef586783f281a0b268cab7fc6e",
+    "Satoshi-Bold.otf" to "50e4f9b7c1864c50761d729d6001bfac708c80457fa6fc41559a8ab1bd2573ff",
+)
+fun satoshiResName(file: String) = file.lowercase().replace('-', '_') // res names must be lowercase
+fun sha256Hex(bytes: ByteArray) = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
+
+val satoshiFonts by tasks.registering {
+    val outDir = layout.buildDirectory.dir("generated/fontRes/font").get().asFile
+    outputs.dir(outDir)
+    onlyIf { satoshiFontHashes.keys.any { !File(outDir, satoshiResName(it)).exists() } }
     doLast {
-        out.parentFile.mkdirs()
-        uri("https://api.fontshare.com/v2/fonts/download/satoshi").toURL().openStream().use { i ->
-            out.outputStream().use { i.copyTo(it) }
+        val zip = uri("https://api.fontshare.com/v2/fonts/download/satoshi").toURL().openConnection()
+            .apply { setRequestProperty("User-Agent", "screen-mirror-build") }
+            .getInputStream().use { it.readBytes() }
+        if (zip.size < 4 || zip[0] != 'P'.code.toByte() || zip[1] != 'K'.code.toByte()) {
+            throw GradleException("Fontshare did not return a zip (${zip.size} bytes): ${String(zip.copyOf(minOf(zip.size, 300)))}")
         }
-        val digest = MessageDigest.getInstance("SHA-256").digest(out.readBytes())
-            .joinToString("") { "%02x".format(it) }
-        if (digest != satoshiSha256) {
-            out.delete()
-            throw GradleException("Satoshi zip hash changed ($digest). Review the new release/license and update satoshiSha256.")
+        outDir.mkdirs()
+        val found = mutableSetOf<String>()
+        ZipInputStream(zip.inputStream()).use { zin ->
+            generateSequence { zin.nextEntry }.forEach { entry ->
+                val name = entry.name.substringAfterLast('/')
+                val expected = satoshiFontHashes[name]
+                if (expected != null && "/OTF/" in entry.name) {
+                    val bytes = zin.readBytes()
+                    val digest = sha256Hex(bytes)
+                    if (digest != expected) {
+                        throw GradleException("$name hash changed ($digest). Review the new Satoshi release/license and update satoshiFontHashes.")
+                    }
+                    File(outDir, satoshiResName(name)).writeBytes(bytes) // fixed names only: no zip-slip
+                    found += name
+                }
+            }
         }
+        val missing = satoshiFontHashes.keys - found
+        if (missing.isNotEmpty()) throw GradleException("Satoshi zip is missing $missing")
     }
-}
-val satoshiFonts by tasks.registering(Copy::class) {
-    dependsOn(downloadSatoshi)
-    from(zipTree(satoshiZip)) {
-        include("**/OTF/Satoshi-Regular.otf", "**/OTF/Satoshi-Medium.otf", "**/OTF/Satoshi-Bold.otf")
-        eachFile { path = "font/" + name.lowercase().replace('-', '_') } // res names must be lowercase
-    }
-    includeEmptyDirs = false
-    into(layout.buildDirectory.dir("generated/fontRes"))
 }
 android.sourceSets["main"].res.srcDir(layout.buildDirectory.dir("generated/fontRes").get().asFile)
 
