@@ -1,0 +1,95 @@
+package io.screenmirror.usb
+
+import io.screenmirror.domain.AltSetting
+import io.screenmirror.domain.VideoFormat
+import io.screenmirror.domain.VideoMode
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.IOException
+
+class UvcDescriptorsTest {
+    private fun bytes(vararg v: Int) = ByteArray(v.size) { v[it].toByte() }
+    private fun le16(v: Int) = intArrayOf(v and 0xFF, (v shr 8) and 0xFF)
+    private fun le32(v: Int) = le16(v) + le16(v shr 16)
+
+    private fun frame(subtype: Int, index: Int, w: Int, h: Int, vararg intervals: Int): ByteArray {
+        val body = intArrayOf(0x24, subtype, index, 0) + le16(w) + le16(h) +
+            le32(0) + le32(0) + le32(w * h * 2) + le32(intervals[0]) + intArrayOf(intervals.size) +
+            intervals.flatMap { le32(it).toList() }
+        return bytes(body.size + 1, *body)
+    }
+
+    private val head = bytes(9, 4, 0, 0, 0, 0x0E, 0x01, 0, 0) + // VideoControl
+        bytes(9, 4, 1, 0, 0, 0x0E, 0x02, 0, 0) + // VideoStreaming alt 0
+        bytes(8, 0x24, 0x01, 2, 0, 0, 0x81, 0) + // input header, endpoint 0x81
+        bytes(11, 0x24, 0x06, 1, 1, 0, 1, 0, 0, 0, 0) + // MJPEG format #1
+        frame(0x07, 1, 1920, 1080, 333_333, 166_666) +
+        bytes(27, 0x24, 0x04, 2, *IntArray(23)) + // uncompressed format #2
+        frame(0x05, 1, 640, 480, 333_333)
+    private val alts = bytes(9, 4, 1, 1, 1, 0x0E, 0x02, 0, 0) + bytes(7, 5, 0x81, 0x05, *le16(0x0200), 1) +
+        bytes(9, 4, 1, 2, 1, 0x0E, 0x02, 0, 0) + bytes(7, 5, 0x81, 0x05, *le16(0x1400), 1)
+    private val audio = bytes(9, 4, 2, 0, 0, 0x01, 0x01, 0, 0) // must not interfere
+    private val companion = bytes(6, 0x30, 15, 0, *le16(24_576))
+    private val device = head + alts + audio
+
+    @Test fun `parses interfaces modes and iso alt settings`() {
+        val info = UvcDescriptors.parse(device)!!
+        assertEquals(0, info.controlInterface)
+        assertEquals(1, info.streamingInterface)
+        assertEquals(0x81, info.endpoint)
+        assertTrue(info.iso)
+        assertEquals(listOf(AltSetting(1, 512), AltSetting(2, 3072)), info.alts)
+        assertEquals(
+            VideoMode(VideoFormat.MJPEG, 1, 1, 1920, 1080, listOf(333_333, 166_666), 1920 * 1080 * 2),
+            info.modes[0],
+        )
+        assertEquals(listOf(60, 30), info.modes[0].fpsOptions)
+        assertEquals(VideoFormat.UNSUPPORTED, info.modes[1].format)
+    }
+
+    @Test fun `superspeed companion overrides packet size`() {
+        assertEquals(24_576, UvcDescriptors.parse(head + alts + companion + audio)!!.alts.last().packetBytes)
+        // A companion that does not follow the streaming endpoint is ignored.
+        assertEquals(3072, UvcDescriptors.parse(device + companion)!!.alts.last().packetBytes)
+    }
+
+    @Test fun `hostile input never throws (S-01)`() {
+        assertNull(UvcDescriptors.parse(ByteArray(0)))
+        assertNull(UvcDescriptors.parse(bytes(0, 4, 1)))                // bLength 0
+        assertNull(UvcDescriptors.parse(bytes(200, 4, 1, 0)))           // bLength past end
+        for (cut in device.indices) UvcDescriptors.parse(device.copyOf(cut)) // every truncation
+        val huge = frame(0x07, 2, 65535, 65535, -1)                    // interval 0xFFFFFFFF
+        val mode = UvcDescriptors.parse(head + huge + alts)!!.modes.last()
+        assertEquals(listOf(Int.MAX_VALUE), mode.intervals)
+        assertFalse(mode.supported) // 1e7 / 2^31 rounds to 0 fps → unusable, never picked
+    }
+
+    @Test fun `probe commit sets indexes and reads sizes`() {
+        val sent = mutableListOf<ByteArray>()
+        val result = UvcProbe.negotiate(1, 2, 3, 333_333) { type, _, _, _, buf, len ->
+            if (type == 0x21) sent += buf.copyOf(len) else {
+                buf.fill(0, 0, len); buf[18] = 0x10; buf[22] = 0x00; buf[23] = 0x0C // 16, 3072
+            }
+            if (type == 0xA1) 34 else len
+        }
+        assertEquals(UvcProbe.Result(16, 3072), result)
+        assertArrayEquals(bytes(1, 0, 2, 3, *le32(333_333)), sent[0].copyOf(8))
+        assertEquals(34, sent[0].size)
+    }
+
+    @Test(expected = IOException::class)
+    fun `probe rejects short device answer`() {
+        UvcProbe.negotiate(1, 1, 1, 1) { _, _, _, _, _, _ -> 4 }
+    }
+
+    @Test fun `frame buffer is always capped (S-02)`() {
+        val mode = VideoMode(VideoFormat.MJPEG, 1, 1, 65535, 65535, listOf(1), 0)
+        assertEquals(UvcProbe.MAX_FRAME_BYTES, UvcProbe.frameBufferSize(0, mode))
+        assertEquals(UvcProbe.MAX_FRAME_BYTES, UvcProbe.frameBufferSize(Int.MAX_VALUE, mode))
+        assertEquals(1000, UvcProbe.frameBufferSize(1000, mode))
+    }
+}
