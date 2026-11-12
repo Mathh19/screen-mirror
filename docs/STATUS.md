@@ -25,9 +25,10 @@
 - Nada pela metade.
 
 ## Próximo passo
-0. **Atalho recomendado:** criar um repositório **privado** no GitHub e dar push de `feat/mvp` → o CI compila e testa tudo
-   (primeira compilação real do projeto). Corrigir o que falhar antes de testar em aparelho.
-1. **Ou no PC do usuário:** instalar o NDK 27.2 e o rustup com cargo-ndk (README › Compilando) e rodar `cd native && cargo test` e `./gradlew :app:testDebugUnitTest`. Corrigir eventuais erros de compilação, que são o primeiro risco porque o código nunca foi compilado.
+0. **CI:** repo privado `github.com/Mathh19/screen-mirror` (remote `origin`), `main` e `feat/mvp` enviadas em 2026-11-12.
+   Ler o resultado do workflow `CI` em Actions (ou `gh run view --log-failed` se o gh CLI estiver instalado) e corrigir as falhas.
+   Esta é a primeira compilação real do projeto.
+1. **Alternativa local:** instalar o NDK 27.2 e o rustup com cargo-ndk (README › Compilando) e rodar `cd native && cargo test` e `./gradlew :app:testDebugUnitTest`. Corrigir eventuais erros de compilação, que são o primeiro risco porque o código nunca foi compilado.
 2. `./gradlew :app:installDebug` em um aparelho com placa MS2109 e executar T-01..T-16 de docs/QA.md. O primeiro item a validar é T-01/T-02, permissão CAMERA + USB.
 3. Conferir visualmente o ícone no launcher (máscara redonda e squircle) e a fonte Satoshi carregada.
 
