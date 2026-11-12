@@ -17,7 +17,8 @@
 - **S-03** Cabeçalho de payload UVC validado (`2 ≤ bHeaderLength ≤ len`), pacotes inválidos descartados.
 - **S-04** Código `unsafe` em Rust restrito ao módulo `usbfs` (ioctl), com comentário `SAFETY:` justificando cada bloco.
 - **S-05** `PendingIntent` de permissão USB: intent explícita (`setPackage`) + `FLAG_MUTABLE` só porque o sistema precisa preencher o extra; receiver `RECEIVER_NOT_EXPORTED`.
-- **S-06** Sem permissão `INTERNET` (RN-09). Permissões: `RECORD_AUDIO` (pedida em tempo de uso), `FOREGROUND_SERVICE` não usado.
+- **S-06** Sem permissão `INTERNET` (RN-09). Permissões: `CAMERA` (o Android 9+ exige para dar acesso USB a dispositivos de vídeo) e `RECORD_AUDIO`, ambas pedidas em tempo de uso. `FOREGROUND_SERVICE` não usado.
+- **S-11** `UsbDevice` vindo de extras de intent nunca é usado direto: resolve-se por `UsbManager.deviceList` (SEC-02). Receiver dinâmico protegido por permissão `signature` no API 29–32 (SEC-01).
 - **S-07** `android:allowBackup="false"`, `exported` explícito em todos os componentes.
 - **S-08** Arquivos gravados via `MediaStore` (escopo do app), sem caminhos arbitrários.
 - **S-09** Release: R8/minify ligado; sem logs de dados de quadro.
