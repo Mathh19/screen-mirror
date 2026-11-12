@@ -42,20 +42,20 @@ legendas em MAIÚSCULAS violeta, números grandes em negrito, pill "● LIVE" ve
 - Espaçamento base 4dp: `xs 4 · sm 8 · md 12 · lg 16 · xl 24`.
 - Raio: cards `16dp`, chips `12dp`, botão gravar = círculo.
 - Alvo de toque mínimo **48dp**.
-- Overlay: aparece 200ms fade; some após **4 s** sem interação (não some com painel aberto ou com foco de D-pad).
+- Overlay: aparece 200ms fade; some após **4 s** sem interação, mesmo com foco de D-pad num controle (não some com painel aberto); ao sumir, o foco vai para a raiz e qualquer tecla D-pad traz o overlay de volta.
 - Gravando: ponto `record` pulsando 1 s (`PulseMs`, alpha até `PulseMinAlpha` 0.25); timer atualiza a cada `TimerTickMs` 500ms.
 
 ## Componentes
 | Componente | Descrição |
 |---|---|
-| `GlassCard` | `surface` + `surfaceStroke`, raio 20, padding lg |
+| `GlassCard` | `surface` + `surfaceStroke`, raio 16, padding lg |
 | `StatusPill` | topo: ● live/aguardando (pulsa `record` gravando) · `1920×1080 · 60 fps` · fps medido |
 | `OptionChip` | chip selecionável; ativo = gradiente; desabilitado = 38% opacidade + motivo |
 | `SegmentedScale` | Ajustar / Preencher / Esticar / 1:1 com ícone |
 | `RecordButton` | círculo 64dp, anel `record`; gravando vira quadrado + `Pill` ao lado com timer `metric` |
 | `SettingsPanel` | agrupa Resolução, FPS, Tela, Áudio e Sobre (nome + versão, link de licenças) com `label` |
 | `ListButton` | ação de texto em largura total, ≥48dp, borda `surfaceStroke` + anel de foco |
-| `LicensesPanel` | diálogo `GlassCard` rolável com componente · licença · URL (espelha THIRD_PARTY_NOTICES.md) |
+| `LicensesPanel` | diálogo `GlassCard` rolável com componente · licença · URL (espelha THIRD_PARTY_NOTICES.md) + item "Ver texto da Apache License 2.0" (texto integral, um parágrafo focável por vez) |
 | `SignalRing` | anel em gradiente com brilho (eco do anel da referência); gira enquanto conecta |
 | `EmptyState` | `SignalRing` + título + instrução ("Conecte a placa de captura…") |
 
@@ -75,7 +75,7 @@ e conversa com a identidade da referência.
 | < 600dp (celular retrato) | bottom sheet, altura até 70%, rolável |
 | ≥ 600dp (paisagem/tablet/TV) | painel lateral direito 360dp |
 - Respeitar `WindowInsets` (notch/cortes) nos controles; o vídeo ocupa a tela toda.
-- TV/D-pad: todos os controles focáveis (inclusive Switch/Slider), foco visível (borda `focus` 2dp). Abrir ajustes foca o 1º controle do painel; fechar devolve o foco a "Ajustes". Overlay não some enquanto um controle tem foco de D-pad.
+- TV/D-pad: todos os controles focáveis (inclusive Switch/Slider), foco visível (borda `focus` 2dp). Abrir ajustes foca o 1º controle do painel; fechar (botão ou Back) devolve o foco a "Ajustes"; com o diálogo de licenças aberto, Back fecha só o diálogo. Overlay some em 4 s mesmo com foco de D-pad; o foco vai para a raiz e qualquer tecla o traz de volta. "Som da placa": a linha inteira é o controle (`toggleable`, papel Switch), lida uma vez pelo TalkBack.
 - Painel lateral aberto (≥600dp): pill e botões se deslocam para não ficarem cobertos.
 - Avisos de **erro** ficam até serem tocados; informativos somem em 4 s.
 

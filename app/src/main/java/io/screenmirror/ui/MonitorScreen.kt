@@ -7,8 +7,10 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -18,6 +20,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -28,6 +31,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
@@ -54,14 +58,10 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.res.stringResource
 import io.screenmirror.R
 import io.screenmirror.app.Connection
@@ -83,19 +83,20 @@ fun MonitorScreen(c: MonitorController) {
     var overlay by remember { mutableStateOf(true) }
     var panel by remember { mutableStateOf(false) }
     var touchedAt by remember { mutableLongStateOf(0L) }
-    var overlayFocused by remember { mutableStateOf(false) }
-    // CA-05: focus only counts in keyboard/D-pad mode; a touch keeps hiding the overlay normally.
-    val dpadFocused = overlayFocused && LocalInputModeManager.current.inputMode == InputMode.Keyboard
+    val rootFocus = remember { FocusRequester() }
     val settingsFocus = remember { FocusRequester() }
     var restoreFocus by remember { mutableStateOf(false) }
 
-    // RF-07: overlay hides after a timeout, never while the panel is open, a control has D-pad focus, or without signal.
-    LaunchedEffect(overlay, panel, touchedAt, streaming, dpadFocused) {
-        if (overlay && !panel && streaming && !dpadFocused) {
+    // RF-07: overlay hides after a timeout (even with D-pad focus on a control), never while the panel is open or without signal.
+    LaunchedEffect(overlay, panel, touchedAt, streaming) {
+        if (overlay && !panel && streaming) {
             delay(Tokens.OverlayTimeoutMs)
             overlay = false
         }
     }
+    // CA-05: hidden controls can't hold focus; park it on the root so any D-pad key reaches onPreviewKeyEvent.
+    LaunchedEffect(overlay) { if (!overlay) rootFocus.requestFocus() }
+    BackHandler(enabled = panel && streaming) { panel = false; restoreFocus = true }
     // CA-05: closing the panel from inside it hands focus back to "Ajustes" (composed again in this same frame).
     LaunchedEffect(restoreFocus) {
         if (restoreFocus) { settingsFocus.requestFocus(); restoreFocus = false }
@@ -110,6 +111,8 @@ fun MonitorScreen(c: MonitorController) {
             .fillMaxSize()
             .background(Tokens.Bg)
             .onPreviewKeyEvent { overlay = true; touchedAt = SystemClock.elapsedRealtime(); false }
+            .focusRequester(rootFocus)
+            .focusable()
             .pointerInput(Unit) { detectTapGestures { overlay = !overlay; if (!overlay) panel = false } },
     ) {
         val compact = maxWidth < Tokens.CompactBreakpoint
@@ -121,10 +124,7 @@ fun MonitorScreen(c: MonitorController) {
             enter = fadeIn(tween(Tokens.FadeMs)),
             exit = fadeOut(tween(Tokens.FadeMs)),
         ) {
-            Box(
-                Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(Tokens.Lg)
-                    .onFocusChanged { overlayFocused = it.hasFocus },
-            ) {
+            Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(Tokens.Lg)) {
                 // Wide layout: keep pill and buttons clear of the side panel.
                 val clearPanel = if (panel && !compact) Modifier.padding(end = Tokens.SidePanelWidth + Tokens.Lg) else Modifier
                 Column(Modifier.align(Alignment.TopCenter).then(clearPanel), horizontalAlignment = Alignment.CenterHorizontally,
@@ -218,7 +218,13 @@ private fun NoticeCard(notice: Notice, onDismiss: () -> Unit) {
         Notice.MODE_FAILED -> "A placa recusou essa resolução/fps" to Tokens.Warning
         Notice.PERMISSION_DENIED -> "Permissão negada — reconecte a placa para tentar de novo" to Tokens.Warning
     }
-    Pill(Modifier.clickable(role = Role.Button, onClickLabel = "Dispensar", onClick = onDismiss)) {
+    val interaction = remember { MutableInteractionSource() }
+    Pill(
+        Modifier
+            .defaultMinSize(minHeight = Tokens.Touch)
+            .then(focusRing(interaction, RoundedCornerShape(Tokens.RadiusChip))) // border draws over the Pill's own fill
+            .clickable(interactionSource = interaction, indication = null, role = Role.Button, onClickLabel = "Dispensar", onClick = onDismiss),
+    ) {
         PulsingDot(color, pulsing = false)
         Text(text, style = Type.Body)
     }
@@ -264,16 +270,26 @@ private fun SettingsPanel(s: UiState, c: MonitorController, modifier: Modifier, 
         }
 
         SectionLabel("Áudio")
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        // One toggleable Row: TalkBack reads "Som da placa, chave" once; the Switch is display-only.
+        val audioInteraction = remember { MutableInteractionSource() }
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .defaultMinSize(minHeight = Tokens.Touch)
+                .then(focusRing(audioInteraction, RoundedCornerShape(Tokens.RadiusChip)))
+                .toggleable(
+                    value = s.audioOn, interactionSource = audioInteraction, indication = null,
+                    enabled = !locked, role = Role.Switch, onValueChange = c::setAudioOn,
+                )
+                .padding(horizontal = Tokens.Xs),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             Text("Som da placa", style = Type.Body, modifier = Modifier.weight(1f))
-            val switchInteraction = remember { MutableInteractionSource() }
             Switch(
                 checked = s.audioOn,
-                onCheckedChange = c::setAudioOn,
+                onCheckedChange = null,
                 enabled = !locked,
                 colors = SwitchDefaults.colors(checkedTrackColor = Tokens.Accent, checkedThumbColor = Tokens.TextPrimary),
-                interactionSource = switchInteraction,
-                modifier = Modifier.then(focusRing(switchInteraction, CircleShape)).semantics { contentDescription = "Som da placa" },
             )
         }
         audioStatus(s.audio)?.let { Text(it, style = Type.Label.copy(color = Tokens.Warning)) }
