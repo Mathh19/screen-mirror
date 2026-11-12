@@ -1,3 +1,5 @@
+import java.security.MessageDigest
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -42,7 +44,7 @@ val cargoBuild by tasks.registering(Exec::class) {
         "cargo", "ndk",
         "-t", "arm64-v8a", "-t", "armeabi-v7a", "-t", "x86_64",
         "-o", layout.buildDirectory.dir("rustJniLibs").get().asFile.absolutePath,
-        "build", "--release",
+        "build", "--release", "--locked",
     )
 }
 // Satoshi (ITF Free Font License): embedding in our app is allowed, redistributing the files is not,
@@ -58,7 +60,7 @@ val downloadSatoshi by tasks.registering {
         uri("https://api.fontshare.com/v2/fonts/download/satoshi").toURL().openStream().use { i ->
             out.outputStream().use { i.copyTo(it) }
         }
-        val digest = java.security.MessageDigest.getInstance("SHA-256").digest(out.readBytes())
+        val digest = MessageDigest.getInstance("SHA-256").digest(out.readBytes())
             .joinToString("") { "%02x".format(it) }
         if (digest != satoshiSha256) {
             out.delete()
