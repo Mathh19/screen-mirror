@@ -11,6 +11,7 @@ Leia **só o que a tarefa exige** — os docs abaixo são a fonte da verdade; n�
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Dev | Stack, ADRs, camadas, threads, fluxo de dados. |
 | [docs/DESIGN_SYSTEM.md](docs/DESIGN_SYSTEM.md) | Design | Tokens, componentes, breakpoints, checklist de fidelidade. |
 | [docs/QA.md](docs/QA.md) | QA | Casos de teste, matriz de dispositivos, template de bug. |
+| [docs/TESTE_NO_CELULAR.md](docs/TESTE_NO_CELULAR.md) | QA | Instalar o APK no aparelho, roteiro rápido, coletar logs (adb sem fio). |
 | [docs/SECURITY.md](docs/SECURITY.md) | Segurança | Modelo de ameaças, controles, checklist. |
 
 ## Agentes ([.claude/agents/](.claude/agents/))

@@ -27,6 +27,9 @@ Funciona com placas de captura HDMI→USB baratas (UVC), como MS2109 e MS2130, s
 - Placa de captura **UVC** que ofereça **MJPEG** (praticamente todas; formatos YUY2/NV12 aparecem como "não suportado").
 - Adaptador OTG (USB‑A fêmea → USB‑C) se a placa tiver plugue USB‑A.
 
+> 📱 **Primeira vez testando num aparelho?** Siga o passo a passo em [docs/TESTE_NO_CELULAR.md](docs/TESTE_NO_CELULAR.md)
+> (baixar o APK do CI, instalar, permissões, roteiro rápido e como coletar logs).
+
 ### Como usar
 1. Ligue a fonte HDMI na placa e a placa no aparelho.
 2. O Android pergunta se deseja abrir o **Screen Mirror** → aceite (marque "usar por padrão" para não perguntar de novo).

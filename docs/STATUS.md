@@ -45,6 +45,7 @@
 | B-11 | Intervalos contínuos de fps: expor valores intermediários (`ponytail:` em UvcDescriptors) | dev |
 | B-14 | Versionar `native/Cargo.lock` após o primeiro build e usar `--locked` no CI (SEC-02 restante) | dev |
 | B-15 | Validar em TV/D-pad e TalkBack: foco volta ao esconder overlay, Back no painel, leitura do switch (T-15) | qa |
+| B-16 | Assinatura estável no CI (keystore em GitHub Secret) para APKs de runs diferentes instalarem por cima | dev |
 
 ## Bugs abertos
 - Nenhum bloqueante ou alto conhecido. Pendentes de aparelho: T-01..T-16.
