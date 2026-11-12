@@ -23,10 +23,15 @@ import io.screenmirror.media.Recorder
 import io.screenmirror.media.VideoPipeline
 import io.screenmirror.usb.UvcCamera
 import java.util.concurrent.Executors
+import java.util.concurrent.RejectedExecutionException
 
 enum class Connection { NO_DEVICE, WAITING_PERMISSION, CONNECTING, STREAMING }
 
-enum class Notice { RECORDING_SAVED, RECORDING_FAILED, LOW_STORAGE, SIGNAL_LOST, NO_SUPPORTED_FORMAT, OPEN_FAILED, MODE_FAILED }
+enum class Notice { RECORDING_SAVED, RECORDING_FAILED, LOW_STORAGE, SIGNAL_LOST, NO_SUPPORTED_FORMAT, OPEN_FAILED, MODE_FAILED, PERMISSION_DENIED;
+
+    /** Errors stay on screen until dismissed; the rest auto-hide. */
+    val isError get() = this != RECORDING_SAVED && this != SIGNAL_LOST
+}
 
 data class UiState(
     val connection: Connection = Connection.NO_DEVICE,
@@ -63,7 +68,7 @@ class MonitorController(private val context: Context, background: Int, private v
     private val pipeline = VideoPipeline(
         renderer,
         onFps = { fps -> ui { it.copy(measuredFps = fps) } },
-        onSignalLost = { worker.execute { disconnect(Notice.SIGNAL_LOST) } },
+        onSignalLost = { work { disconnect(Notice.SIGNAL_LOST) } },
     )
 
     private var camera: UvcCamera? = null
@@ -74,7 +79,7 @@ class MonitorController(private val context: Context, background: Int, private v
     private val audioDevices = object : AudioDeviceCallback() {
         override fun onAudioDevicesAdded(added: Array<out AudioDeviceInfo>) {
             // The card's audio interface often appears a moment after the video one.
-            if (added.any { it.isSource && it.type == AudioDeviceInfo.TYPE_USB_DEVICE }) worker.execute { startAudioIfWanted() }
+            if (added.any { it.isSource && it.type == AudioDeviceInfo.TYPE_USB_DEVICE }) work { startAudioIfWanted() }
         }
     }
 
@@ -89,10 +94,12 @@ class MonitorController(private val context: Context, background: Int, private v
 
     fun onWaitingPermission() = ui { it.copy(connection = Connection.WAITING_PERMISSION) }
 
-    fun onPermissionDenied() = ui { it.copy(connection = Connection.NO_DEVICE) }
+    fun onPermissionDenied() {
+        if (state.connection != Connection.STREAMING) ui { it.copy(connection = Connection.NO_DEVICE, notice = Notice.PERMISSION_DENIED) }
+    }
 
-    fun connect(device: UsbDevice) = worker.execute {
-        if (camera != null && deviceName == device.deviceName) return@execute
+    fun connect(device: UsbDevice) = work {
+        if (camera != null && deviceName == device.deviceName) return@work
         disconnect(null)
         ui { it.copy(connection = Connection.CONNECTING, notice = null) }
         val cam = try {
@@ -100,30 +107,30 @@ class MonitorController(private val context: Context, background: Int, private v
         } catch (e: Exception) {
             Log.w(TAG, "open failed", e)
             ui { it.copy(connection = Connection.NO_DEVICE, notice = Notice.OPEN_FAILED) }
-            return@execute
+            return@work
         }
         camera = cam
         deviceName = device.deviceName
         val modes = cam.info.modes
         val (mode, fps) = pickMode(modes, settings) ?: run {
             ui { it.copy(connection = Connection.NO_DEVICE, modes = modes, notice = Notice.NO_SUPPORTED_FORMAT) }
-            return@execute
+            return@work
         }
         ui { it.copy(modes = modes) }
         startStream(mode, fps)
         startAudioIfWanted()
     }
 
-    fun onDeviceDetached(device: UsbDevice) = worker.execute {
+    fun onDeviceDetached(device: UsbDevice) = work {
         if (device.deviceName == deviceName) disconnect(null)
     }
 
     /** App left the foreground: release the device and finalize any recording (RN-12). */
-    fun suspend() = worker.execute { disconnect(null) }
+    fun suspend() = work { disconnect(null) }
 
     fun release() {
         audioManager.unregisterAudioDeviceCallback(audioDevices)
-        worker.execute { disconnect(null) }
+        work { disconnect(null) }
         worker.shutdown()
     }
 
@@ -132,41 +139,41 @@ class MonitorController(private val context: Context, background: Int, private v
     fun selectMode(mode: VideoMode) {
         if (state.recording || !mode.supported) return // RN-04, RN-02
         val fps = state.fps.takeIf { it in mode.fpsOptions } ?: mode.fpsOptions.first()
-        worker.execute { startStream(mode, fps) }
+        work { startStream(mode, fps) }
     }
 
     fun selectFps(fps: Int) {
         val mode = state.mode ?: return
         if (state.recording || fps !in mode.fpsOptions) return // RN-04, RN-01
-        worker.execute { startStream(mode, fps) }
+        work { startStream(mode, fps) }
     }
 
     fun setScale(scale: ScaleMode) {
         renderer.scale = scale
         ui { it.copy(scale = scale) }
-        worker.execute { saveSettings(settings.copy(scale = scale)) }
+        work { saveSettings(settings.copy(scale = scale)) }
     }
 
     fun setAudioOn(on: Boolean) {
         if (state.recording) return // track layout is fixed while recording
         ui { it.copy(audioOn = on) }
-        worker.execute {
+        work {
             saveSettings(settings.copy(audioOn = on))
             if (on) startAudioIfWanted() else { audio.stop(); ui { it.copy(audio = null) } }
         }
     }
 
     fun onAudioPermissionResult(granted: Boolean) {
-        if (granted) worker.execute { startAudioIfWanted() }
+        if (granted) work { startAudioIfWanted() }
     }
 
     fun setVolume(volume: Float) {
         audio.volume = volume
         ui { it.copy(volume = volume) }
-        worker.execute { saveSettings(settings.copy(volume = volume)) }
+        work { saveSettings(settings.copy(volume = volume)) }
     }
 
-    fun toggleRecording() = worker.execute {
+    fun toggleRecording() = work {
         if (recorder != null) stopRecording() else startRecording()
     }
 
@@ -174,15 +181,21 @@ class MonitorController(private val context: Context, background: Int, private v
 
     // ---- worker-thread internals ---------------------------------------------------------------
 
-    private fun startStream(mode: VideoMode, fps: Int) {
+    private fun startStream(mode: VideoMode, fps: Int, fallback: Pair<VideoMode, Int>? = currentMode()) {
         val cam = camera ?: return
-        cam.stop()       // native stop first so the decode loop unblocks
-        pipeline.stop()
+        pipeline.stop() // also stops the native stream, flagged as intentional (BUG-01)
+        cam.stop()
         try {
             pipeline.start(cam.start(mode, fps))
         } catch (e: Exception) {
             Log.w(TAG, "start ${mode.label}@$fps failed", e)
-            ui { it.copy(notice = Notice.MODE_FAILED) }
+            val previous = fallback?.takeIf { it != mode to fps }
+            if (previous != null) {
+                startStream(previous.first, previous.second, fallback = null)
+                ui { it.copy(notice = Notice.MODE_FAILED) }
+            } else {
+                disconnect(Notice.MODE_FAILED)
+            }
             return
         }
         saveSettings(settings.copy(width = mode.width, height = mode.height, fps = fps))
@@ -234,8 +247,8 @@ class MonitorController(private val context: Context, background: Int, private v
     private fun disconnect(notice: Notice?) {
         stopRecording() // RN-07: always finalize the file first
         audio.stop()
-        camera?.stop()
         pipeline.stop()
+        camera?.stop()
         camera?.close()
         camera = null
         deviceName = null
@@ -255,6 +268,11 @@ class MonitorController(private val context: Context, background: Int, private v
         settings = s
         prefs.edit().putInt("w", s.width).putInt("h", s.height).putInt("fps", s.fps)
             .putString("scale", s.scale.name).putBoolean("audio", s.audioOn).putFloat("volume", s.volume).apply()
+    }
+
+    /** BUG-02: callbacks may still fire after release() shut the worker down. */
+    private fun work(block: () -> Unit) {
+        try { worker.execute(block) } catch (e: RejectedExecutionException) { }
     }
 
     private fun ui(update: (UiState) -> UiState) {

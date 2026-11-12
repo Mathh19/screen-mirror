@@ -61,9 +61,10 @@ class VideoPipeline(
         thread = Thread({ loop(maxFrameBytes) }, "video-decode").apply { start() }
     }
 
-    /** Call after UvcNative.stop() so nextFrame() is already unblocked. */
+    /** Stops the native stream too; `running` is cleared first so the loop doesn't report signal loss. */
     fun stop() {
         running = false
+        UvcNative.stop()
         thread?.join()
         thread = null
     }

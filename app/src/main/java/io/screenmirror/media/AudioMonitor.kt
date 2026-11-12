@@ -39,6 +39,7 @@ class AudioMonitor(private val context: Context) {
     @SuppressLint("MissingPermission") // checked explicitly below
     fun start(): Result {
         if (running) return Result.STARTED
+        stop() // BUG-04: release a record/track left behind by a loop that died on error
         if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             return Result.NO_PERMISSION
         }

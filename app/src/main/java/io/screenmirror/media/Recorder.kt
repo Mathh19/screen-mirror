@@ -90,8 +90,9 @@ class Recorder private constructor(
         var offset = 0
         while (offset < len) {
             val index = codec.dequeueInputBuffer(5_000)
-            if (index < 0) break // encoder saturated: drop this chunk rather than block playback
-            val input = codec.getInputBuffer(index) ?: break
+            // Encoder saturated: drop the rest rather than block playback, but keep the clock moving (BUG-05).
+            val input = if (index >= 0) codec.getInputBuffer(index) else null
+            if (input == null) { audioBytes += len - offset; break }
             input.clear()
             val n = minOf(input.remaining(), len - offset)
             input.put(pcm, offset, n)
