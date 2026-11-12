@@ -1,12 +1,29 @@
 # Keeps SHA-pinned actions and pinned dependencies current through reviewed PRs (S-10).
+# Minor/patch updates arrive grouped (one PR per ecosystem). Major versions break APIs and are
+# handled in a dedicated upgrade cycle (backlog B-17), so they are ignored here.
 version: 2
 updates:
   - package-ecosystem: github-actions
     directory: /
     schedule: { interval: weekly }
+    groups:
+      actions: { patterns: ["*"], update-types: [minor, patch] }
+    ignore:
+      - dependency-name: "*"
+        update-types: [version-update:semver-major]
   - package-ecosystem: cargo
     directory: /native
     schedule: { interval: weekly }
+    groups:
+      cargo: { patterns: ["*"], update-types: [minor, patch] }
+    ignore:
+      - dependency-name: "*"
+        update-types: [version-update:semver-major]
   - package-ecosystem: gradle
     directory: /
     schedule: { interval: weekly }
+    groups:
+      gradle: { patterns: ["*"], update-types: [minor, patch] }
+    ignore:
+      - dependency-name: "*"
+        update-types: [version-update:semver-major]

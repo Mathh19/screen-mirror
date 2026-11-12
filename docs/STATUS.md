@@ -43,6 +43,7 @@
 | B-10 | Captura de tela (foto) · iPadOS (v2) | PO |
 | B-11 | Intervalos contínuos de fps: expor valores intermediários (`ponytail:` em UvcDescriptors) | dev |
 | B-15 | Validar em TV/D-pad e TalkBack: foco volta ao esconder overlay, Back no painel, leitura do switch (T-15) | qa |
+| B-17 | Ciclo de upgrade de versões maiores (AGP 9, Gradle 9, Kotlin 2.4, Compose BOM 2026, jni 0.22, actions v5+): uma por vez, com build + teste em aparelho | dev |
 
 ## Bugs abertos
 - Nenhum bloqueante ou alto conhecido. Pendentes de aparelho: T-01..T-16.
