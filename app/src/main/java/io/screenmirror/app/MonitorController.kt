@@ -1,0 +1,265 @@
+package io.screenmirror.app
+
+import android.content.Context
+import android.hardware.usb.UsbDevice
+import android.hardware.usb.UsbManager
+import android.media.AudioDeviceCallback
+import android.media.AudioDeviceInfo
+import android.media.AudioManager
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
+import android.util.Log
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import io.screenmirror.domain.ScaleMode
+import io.screenmirror.domain.Settings
+import io.screenmirror.domain.VideoMode
+import io.screenmirror.domain.pickMode
+import io.screenmirror.media.AudioMonitor
+import io.screenmirror.media.FrameRenderer
+import io.screenmirror.media.Recorder
+import io.screenmirror.media.VideoPipeline
+import io.screenmirror.usb.UvcCamera
+import java.util.concurrent.Executors
+
+enum class Connection { NO_DEVICE, WAITING_PERMISSION, CONNECTING, STREAMING }
+
+enum class Notice { RECORDING_SAVED, RECORDING_FAILED, LOW_STORAGE, SIGNAL_LOST, NO_SUPPORTED_FORMAT, OPEN_FAILED, MODE_FAILED }
+
+data class UiState(
+    val connection: Connection = Connection.NO_DEVICE,
+    val modes: List<VideoMode> = emptyList(),
+    val mode: VideoMode? = null,
+    val fps: Int = 0,
+    val measuredFps: Int = 0,
+    val scale: ScaleMode = ScaleMode.FIT,
+    val audioOn: Boolean = true,
+    val audio: AudioMonitor.Result? = null,
+    val volume: Float = 1f,
+    val recording: Boolean = false,
+    val recordingSince: Long = 0,
+    val notice: Notice? = null,
+)
+
+/**
+ * Owns the device session and every media component.
+ * Threading: public methods are called on the main thread; all device/media work runs on one
+ * worker thread that alone touches [camera], [recorder] and [settings]. [state] is written on main only.
+ */
+class MonitorController(private val context: Context, background: Int, private val requestAudioPermission: () -> Unit) {
+    var state by mutableStateOf(UiState())
+        private set
+
+    val renderer = FrameRenderer(background)
+
+    private val prefs = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
+    private val usbManager = context.getSystemService(UsbManager::class.java)
+    private val audioManager = context.getSystemService(AudioManager::class.java)
+    private val main = Handler(Looper.getMainLooper())
+    private val worker = Executors.newSingleThreadExecutor { Thread(it, "device-worker") }
+    private val audio = AudioMonitor(context)
+    private val pipeline = VideoPipeline(
+        renderer,
+        onFps = { fps -> ui { it.copy(measuredFps = fps) } },
+        onSignalLost = { worker.execute { disconnect(Notice.SIGNAL_LOST) } },
+    )
+
+    private var camera: UvcCamera? = null
+    private var deviceName: String? = null
+    private var recorder: Recorder? = null
+    private var settings = loadSettings()
+
+    private val audioDevices = object : AudioDeviceCallback() {
+        override fun onAudioDevicesAdded(added: Array<out AudioDeviceInfo>) {
+            // The card's audio interface often appears a moment after the video one.
+            if (added.any { it.isSource && it.type == AudioDeviceInfo.TYPE_USB_DEVICE }) worker.execute { startAudioIfWanted() }
+        }
+    }
+
+    init {
+        renderer.scale = settings.scale
+        audio.volume = settings.volume
+        state = UiState(scale = settings.scale, audioOn = settings.audioOn, volume = settings.volume)
+        audioManager.registerAudioDeviceCallback(audioDevices, main)
+    }
+
+    // ---- device lifecycle ------------------------------------------------------------------
+
+    fun onWaitingPermission() = ui { it.copy(connection = Connection.WAITING_PERMISSION) }
+
+    fun onPermissionDenied() = ui { it.copy(connection = Connection.NO_DEVICE) }
+
+    fun connect(device: UsbDevice) = worker.execute {
+        if (camera != null && deviceName == device.deviceName) return@execute
+        disconnect(null)
+        ui { it.copy(connection = Connection.CONNECTING, notice = null) }
+        val cam = try {
+            UvcCamera.open(usbManager, device)
+        } catch (e: Exception) {
+            Log.w(TAG, "open failed", e)
+            ui { it.copy(connection = Connection.NO_DEVICE, notice = Notice.OPEN_FAILED) }
+            return@execute
+        }
+        camera = cam
+        deviceName = device.deviceName
+        val modes = cam.info.modes
+        val (mode, fps) = pickMode(modes, settings) ?: run {
+            ui { it.copy(connection = Connection.NO_DEVICE, modes = modes, notice = Notice.NO_SUPPORTED_FORMAT) }
+            return@execute
+        }
+        ui { it.copy(modes = modes) }
+        startStream(mode, fps)
+        startAudioIfWanted()
+    }
+
+    fun onDeviceDetached(device: UsbDevice) = worker.execute {
+        if (device.deviceName == deviceName) disconnect(null)
+    }
+
+    /** App left the foreground: release the device and finalize any recording (RN-12). */
+    fun suspend() = worker.execute { disconnect(null) }
+
+    fun release() {
+        audioManager.unregisterAudioDeviceCallback(audioDevices)
+        worker.execute { disconnect(null) }
+        worker.shutdown()
+    }
+
+    // ---- user actions ------------------------------------------------------------------------
+
+    fun selectMode(mode: VideoMode) {
+        if (state.recording || !mode.supported) return // RN-04, RN-02
+        val fps = state.fps.takeIf { it in mode.fpsOptions } ?: mode.fpsOptions.first()
+        worker.execute { startStream(mode, fps) }
+    }
+
+    fun selectFps(fps: Int) {
+        val mode = state.mode ?: return
+        if (state.recording || fps !in mode.fpsOptions) return // RN-04, RN-01
+        worker.execute { startStream(mode, fps) }
+    }
+
+    fun setScale(scale: ScaleMode) {
+        renderer.scale = scale
+        ui { it.copy(scale = scale) }
+        worker.execute { saveSettings(settings.copy(scale = scale)) }
+    }
+
+    fun setAudioOn(on: Boolean) {
+        if (state.recording) return // track layout is fixed while recording
+        ui { it.copy(audioOn = on) }
+        worker.execute {
+            saveSettings(settings.copy(audioOn = on))
+            if (on) startAudioIfWanted() else { audio.stop(); ui { it.copy(audio = null) } }
+        }
+    }
+
+    fun onAudioPermissionResult(granted: Boolean) {
+        if (granted) worker.execute { startAudioIfWanted() }
+    }
+
+    fun setVolume(volume: Float) {
+        audio.volume = volume
+        ui { it.copy(volume = volume) }
+        worker.execute { saveSettings(settings.copy(volume = volume)) }
+    }
+
+    fun toggleRecording() = worker.execute {
+        if (recorder != null) stopRecording() else startRecording()
+    }
+
+    fun dismissNotice() = ui { it.copy(notice = null) }
+
+    // ---- worker-thread internals ---------------------------------------------------------------
+
+    private fun startStream(mode: VideoMode, fps: Int) {
+        val cam = camera ?: return
+        cam.stop()       // native stop first so the decode loop unblocks
+        pipeline.stop()
+        try {
+            pipeline.start(cam.start(mode, fps))
+        } catch (e: Exception) {
+            Log.w(TAG, "start ${mode.label}@$fps failed", e)
+            ui { it.copy(notice = Notice.MODE_FAILED) }
+            return
+        }
+        saveSettings(settings.copy(width = mode.width, height = mode.height, fps = fps))
+        ui { it.copy(connection = Connection.STREAMING, mode = mode, fps = fps, measuredFps = 0) }
+    }
+
+    private fun startAudioIfWanted() {
+        if (!settings.audioOn || camera == null) return
+        val result = audio.start()
+        if (result == AudioMonitor.Result.NO_PERMISSION) main.post(requestAudioPermission)
+        ui { it.copy(audio = result) }
+    }
+
+    private fun startRecording() {
+        val mode = currentMode() ?: return
+        if (!Recorder.hasFreeSpace()) { // RN-08
+            ui { it.copy(notice = Notice.LOW_STORAGE) }
+            return
+        }
+        val rec = try {
+            Recorder.start(context, mode.first.width, mode.first.height, mode.second, withAudio = audio.isRunning) // RN-06
+        } catch (e: Exception) {
+            Log.w(TAG, "recorder start failed", e)
+            ui { it.copy(notice = Notice.RECORDING_FAILED) }
+            return
+        }
+        recorder = rec
+        pipeline.recorder = rec
+        audio.sink = rec::writeAudio
+        ui { it.copy(recording = true, recordingSince = SystemClock.elapsedRealtime()) }
+    }
+
+    private fun stopRecording() {
+        val rec = recorder ?: return
+        recorder = null
+        pipeline.recorder = null
+        audio.sink = null
+        val uri = runCatching { rec.stop() }.getOrNull()
+        ui { it.copy(recording = false, notice = if (uri != null) Notice.RECORDING_SAVED else Notice.RECORDING_FAILED) }
+    }
+
+    /** Last successfully started mode, tracked in settings (worker-owned). */
+    private fun currentMode(): Pair<VideoMode, Int>? {
+        val modes = camera?.info?.modes ?: return null
+        val mode = modes.firstOrNull { it.supported && it.width == settings.width && it.height == settings.height } ?: return null
+        return mode to settings.fps
+    }
+
+    private fun disconnect(notice: Notice?) {
+        stopRecording() // RN-07: always finalize the file first
+        audio.stop()
+        camera?.stop()
+        pipeline.stop()
+        camera?.close()
+        camera = null
+        deviceName = null
+        ui { it.copy(connection = Connection.NO_DEVICE, mode = null, modes = emptyList(), measuredFps = 0, audio = null, notice = notice ?: it.notice) }
+    }
+
+    private fun loadSettings() = Settings(
+        width = prefs.getInt("w", 0),
+        height = prefs.getInt("h", 0),
+        fps = prefs.getInt("fps", 0),
+        scale = runCatching { ScaleMode.valueOf(prefs.getString("scale", null)!!) }.getOrDefault(ScaleMode.FIT),
+        audioOn = prefs.getBoolean("audio", true),
+        volume = prefs.getFloat("volume", 1f),
+    )
+
+    private fun saveSettings(s: Settings) {
+        settings = s
+        prefs.edit().putInt("w", s.width).putInt("h", s.height).putInt("fps", s.fps)
+            .putString("scale", s.scale.name).putBoolean("audio", s.audioOn).putFloat("volume", s.volume).apply()
+    }
+
+    private fun ui(update: (UiState) -> UiState) {
+        main.post { state = update(state) }
+    }
+
+    private companion object { const val TAG = "MonitorController" }
+}

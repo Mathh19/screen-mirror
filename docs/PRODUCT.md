@@ -38,6 +38,7 @@ Usar qualquer aparelho Android com tela como **monitor HDMI portátil**: console
 | RN-09 | Nenhum dado sai do aparelho: sem internet, sem analytics, sem conta. |
 | RN-10 | Uma placa por vez. |
 | RN-11 | Tela não apaga enquanto houver sinal. |
+| RN-12 | App em segundo plano libera a placa e finaliza a gravação salvando o arquivo (gravação em background = backlog, exige foreground service). |
 
 ## Critérios de aceite (MVP)
 - CA-01: Placa MS2109 (ou similar MJPEG) em 1920×1080@30 exibe imagem estável por 30 min sem crash.
