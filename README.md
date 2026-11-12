@@ -65,21 +65,34 @@ O áudio segue `placa → AudioRecord → AudioTrack (+ AAC se gravando)`.
 
 ## Compilando
 
-### Pré-requisitos
-- Android Studio (Ladybug ou mais novo) com SDK 35 e **NDK 27.2.12479018** (SDK Manager → SDK Tools).
-- Rust via [rustup](https://rustup.rs) e as ferramentas de cross‑compile:
-  ```bash
-  rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android
-  cargo install cargo-ndk
-  ```
+### Pré-requisitos (sem Android Studio)
+| Ferramenta | Versão | Onde (nesta máquina) |
+|---|---|---|
+| JDK (Eclipse Temurin) | 17 | `D:\DevTools\jdk-17` (`JAVA_HOME`) |
+| Android SDK: platform 35, build-tools 35.0.0, platform-tools | — | `D:\DevToolsndroid-sdk` (`ANDROID_HOME`) |
+| Android NDK | 27.2.12479018 | `D:\DevToolsndroid-sdk
+dk.2.12479018` |
+| Rust (rustup, host `x86_64-pc-windows-gnu`) + targets Android | stable | `~/.cargo`, `~/.rustup` |
+| cargo-ndk | 4.1.2 | `~/.cargo/bin` |
+| Gradle | 8.11.1 | via `./gradlew` (wrapper versionado, SHA-256 fixado) |
+
+`local.properties` (fora do git) aponta o SDK: `sdk.dir=D\:/DevTools/android-sdk`.
+
+Para reproduzir em outra máquina:
+```bash
+# JDK 17: https://adoptium.net  ·  Android command-line tools: https://developer.android.com/studio#command-tools
+android sdk install "platforms;android-35" "build-tools;35.0.0" "platform-tools" "ndk;27.2.12479018"
+# Rust: https://rustup.rs (no Windows sem Visual Studio, use --default-host x86_64-pc-windows-gnu)
+rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android
+cargo install cargo-ndk --version =4.1.2 --locked
+```
+(Android Studio também serve: SDK Manager → SDK 35 + NDK 27.2.12479018.)
 
 ### Build
-O projeto não traz o `gradlew` binário. Na primeira vez, abra a pasta no Android Studio (ele baixa o Gradle 8.11.1
-definido em `gradle/wrapper/gradle-wrapper.properties`) ou rode `gradle wrapper --gradle-version 8.11.1`.
-
 ```bash
-./gradlew :app:assembleDebug        # compila Rust (cargo ndk) + app
-./gradlew :app:installDebug         # instala no aparelho conectado
+./gradlew :app:assembleDebug        # compila Rust (cargo ndk --locked) + app → app/build/outputs/apk/debug/app-debug.apk
+./gradlew :app:installDebug         # instala no aparelho conectado (adb)
+./gradlew :app:lintDebug            # Android Lint (o CI falha com erro de lint)
 ```
 A task `cargoBuild` roda automaticamente antes do build e coloca as `.so` em `app/build/rustJniLibs`.
 A task `satoshiFonts` baixa a fonte Satoshi da Fontshare **no primeiro build** (precisa de internet nessa hora), confere o hash

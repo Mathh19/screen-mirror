@@ -4,7 +4,8 @@
 
 ## Última sessão
 - Data: 2026-11-12 (ciclo 2) · Branch: `feat/mvp` · Último commit: ver `git log -1 --oneline`
-- Ambiente da sessão **não tinha** Java, Android SDK nem Rust → nada foi compilado nem executado. Revisões feitas de forma estática.
+- **Ambiente local completo** (2026-11-12): JDK 17, Android SDK 35 + NDK 27.2 em `D:\DevTools`, Rust + cargo-ndk (README › Compilando).
+- **Primeiro build real OK:** `cargo test` 6/6, Kotlin 15/15, `lintDebug` 0 erros, `app-debug.apk` gerado. Falta só teste em aparelho.
 
 ## Feito (ciclo 1 — MVP)
 - Guias, agentes (po/dev/design/qa/security) e skills (`/cycle`, `/handoff`, `/commit`).
@@ -25,10 +26,8 @@
 - Nada pela metade.
 
 ## Próximo passo
-0. **CI:** repo privado `github.com/Mathh19/screen-mirror` (remote `origin`), `main` e `feat/mvp` enviadas em 2026-11-12.
-   Ler o resultado do workflow `CI` em Actions (ou `gh run view --log-failed` se o gh CLI estiver instalado) e corrigir as falhas.
-   Esta é a primeira compilação real do projeto.
-1. **Alternativa local:** instalar o NDK 27.2 e o rustup com cargo-ndk (README › Compilando) e rodar `cd native && cargo test` e `./gradlew :app:testDebugUnitTest`. Corrigir eventuais erros de compilação, que são o primeiro risco porque o código nunca foi compilado.
+0. Conferir o workflow `CI` em Actions (repo privado `github.com/Mathh19/screen-mirror`) após o push desta sessão.
+1. ~~Build local~~ ✅ feito: instalar o NDK 27.2 e o rustup com cargo-ndk (README › Compilando) e rodar `cd native && cargo test` e `./gradlew :app:testDebugUnitTest`. Corrigir eventuais erros de compilação, que são o primeiro risco porque o código nunca foi compilado.
 2. `./gradlew :app:installDebug` em um aparelho com placa MS2109 e executar T-01..T-16 de docs/QA.md. O primeiro item a validar é T-01/T-02, permissão CAMERA + USB.
 3. Conferir visualmente o ícone no launcher (máscara redonda e squircle) e a fonte Satoshi carregada.
 
@@ -39,11 +38,9 @@
 | B-02 | Suporte a YUY2 (conversão em Rust → Bitmap) — RN-02 | dev |
 | B-06 | Mostrar na UI quando o áudio morrer em runtime (BUG-04 parte UI) | dev |
 | B-07 | Strings em `strings.xml` + inglês | dev |
-| B-08 | Banner Android TV (leanback) com a marca nova | design |
 | B-09 | Gravação em background (foreground service) — RN-12 | PO decide |
 | B-10 | Captura de tela (foto) · iPadOS (v2) | PO |
 | B-11 | Intervalos contínuos de fps: expor valores intermediários (`ponytail:` em UvcDescriptors) | dev |
-| B-14 | Versionar `native/Cargo.lock` após o primeiro build e usar `--locked` no CI (SEC-02 restante) | dev |
 | B-15 | Validar em TV/D-pad e TalkBack: foco volta ao esconder overlay, Back no painel, leitura do switch (T-15) | qa |
 | B-16 | Assinatura estável no CI (keystore em GitHub Secret) para APKs de runs diferentes instalarem por cima | dev |
 

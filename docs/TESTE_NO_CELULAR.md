@@ -26,7 +26,8 @@ Claude Code (`/cycle`): as falhas viram correções antes do teste.
 2. No fim da página, em **Artifacts**, baixe **`app-debug`** (vem em `.zip`).
 3. Extraia o `app-debug.apk`.
 
-**Opção B — compilar no PC:** siga [README › Compilando](../README.md#compilando) e use `app/build/outputs/apk/debug/app-debug.apk`.
+**Opção B — compilar no PC (ambiente já instalado nesta máquina):** `./gradlew :app:assembleDebug` na pasta do projeto
+e use `app/build/outputs/apk/debug/app-debug.apk`. Com o celular conectado por adb: `./gradlew :app:installDebug`.
 
 ## 3. Instalar no celular
 **Pelo próprio celular (sem PC):**
