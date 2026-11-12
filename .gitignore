@@ -1,0 +1,23 @@
+# Android / Gradle
+.gradle/
+build/
+local.properties
+*.iml
+.idea/
+captures/
+.externalNativeBuild/
+.cxx/
+*.apk
+*.aab
+*.keystore
+*.jks
+
+# Rust
+native/target/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Claude Code (local only)
+.claude/settings.local.json
