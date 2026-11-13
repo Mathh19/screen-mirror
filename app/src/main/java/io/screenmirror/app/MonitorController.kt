@@ -184,10 +184,11 @@ class MonitorController(private val context: Context, background: Int, private v
 
     // ---- user actions ------------------------------------------------------------------------
 
-    fun selectMode(mode: VideoMode) {
+    /** Keeps the current fps when the new mode offers it (resolution chips); presets pass their own. */
+    fun selectMode(mode: VideoMode, fps: Int = state.fps) {
         if (state.recording || !mode.supported) return // RN-04, RN-02
-        val fps = state.fps.takeIf { it in mode.fpsOptions } ?: mode.fpsOptions.first()
-        work { startStream(mode, fps) }
+        val chosen = fps.takeIf { it in mode.fpsOptions } ?: mode.fpsOptions.first()
+        work { startStream(mode, chosen) }
     }
 
     fun selectFps(fps: Int) {
