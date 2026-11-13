@@ -19,7 +19,9 @@
 | T-05 | Trocar fps | Lista muda conforme resolução; fps medido acompanha | RF-03 |
 | T-06 | Alternar 4 modos de tela em retrato e paisagem | Geometria correta, sem distorção em Ajustar/Preencher | RF-04 |
 | T-07 | Áudio liga/desliga/volume | Som da fonte no alto-falante; volume independente | RF-05 |
-| T-08 | Negar permissão de microfone | Vídeo funciona; áudio mostra "sem permissão" | RN-06 |
+| T-08 | Negar permissão de microfone | Vídeo funciona; áudio toca via USB direto (ADR-006). Só se o USB direto falhar: "sem permissão" | RN-06 |
+| T-17 | Áudio via USB direto (MS2109): L/R corretos, sem chiado/velocidade errada; trocar resolução com áudio ligado | Som limpo; troca de modo não falha por banda USB | ADR-006 |
+| T-18 | Desplugar/replugar e sair/voltar ao app com áudio USB direto | Áudio volta sem reiniciar o app | RF-05 |
 | T-09 | Gravar 1 min com áudio | MP4 em Filmes/ScreenMirror, toca com A/V sincronizado | RF-06, CA-04 |
 | T-10 | Tentar trocar resolução gravando | Controles desabilitados com dica | RN-04 |
 | T-11 | Desconectar placa gravando | Arquivo salvo e reproduzível | RN-07 |

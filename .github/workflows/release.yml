@@ -6,15 +6,18 @@ on:
   push:
     tags: ["v*"]
 
-# contents: write is needed only to create the release; nothing else is granted.
+# Least privilege (SEC-01, cycle 3): the build job runs Gradle plugins and crate build scripts, so it is
+# read-only and keeps no git credentials; only the publish job, which runs no repository code, can write.
 permissions:
-  contents: write
+  contents: read
 
 jobs:
-  apk:
+  build:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
       - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4.9.1
         with:
           distribution: temurin
@@ -49,19 +52,40 @@ jobs:
           RUN_NUMBER: ${{ github.run_number }}
         # versionCode = run number, so every release installs over the previous one.
         run: ./gradlew :app:testDebugUnitTest :app:assembleRelease "-Psm.versionName=${TAG#v}" "-Psm.versionCode=$RUN_NUMBER"
+      - name: Remove signing key
+        if: always()
+        run: rm -f "$RUNNER_TEMP/release.jks"
       - name: Verify signature
         run: |
           APKSIGNER="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/apksigner"
           "$APKSIGNER" verify --print-certs app/build/outputs/apk/release/app-release.apk
+      - name: Package APK + checksum
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          mkdir dist
+          cp app/build/outputs/apk/release/app-release.apk "dist/ScreenMirror-$TAG.apk"
+          (cd dist && sha256sum "ScreenMirror-$TAG.apk" > "ScreenMirror-$TAG.apk.sha256")
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: release-apk
+          path: dist/
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: release-apk
+          path: dist
       - name: Publish GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
         run: |
-          cp app/build/outputs/apk/release/app-release.apk "ScreenMirror-$TAG.apk"
-          sha256sum "ScreenMirror-$TAG.apk" > "ScreenMirror-$TAG.apk.sha256"
-          gh release create "$TAG" "ScreenMirror-$TAG.apk" "ScreenMirror-$TAG.apk.sha256" \
+          gh release create "$TAG" dist/* --repo "$GITHUB_REPOSITORY" \
             --title "Screen Mirror $TAG" --generate-notes
-      - name: Remove signing key
-        if: always()
-        run: rm -f "$RUNNER_TEMP/release.jks"
