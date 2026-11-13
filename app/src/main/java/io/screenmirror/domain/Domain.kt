@@ -90,3 +90,24 @@ interface PcmSource {
     fun read(buf: ByteArray): Int
     fun close()
 }
+
+/** §4.1 signal health: real fps ÷ fps the device applied. Bars lit out of 4. */
+enum class SignalHealth(val bars: Int) { GOOD(4), UNSTABLE(3), POOR(2) }
+
+/** Null while there is nothing to compare yet (no measurement or unknown target). */
+fun signalHealth(measuredFps: Int, targetFps: Int): SignalHealth? = when {
+    measuredFps <= 0 || targetFps <= 0 -> null
+    measuredFps * 100 >= targetFps * 93 -> SignalHealth.GOOD
+    measuredFps * 100 >= targetFps * 80 -> SignalHealth.UNSTABLE
+    else -> SignalHealth.POOR
+}
+
+/** H.264 bitrate the recorder asks for (bits/s): ~0.1 bit per pixel per frame, clamped. */
+fun videoBitrate(width: Int, height: Int, fps: Int): Int =
+    (width.toLong() * height * fps / 10).coerceIn(2_000_000, 40_000_000).toInt()
+
+const val AUDIO_BITRATE = 128_000
+
+/** Seconds of recording that fit in [freeBytes] at the target bitrates (estimate: the encoder is VBR). */
+fun recordingSecondsLeft(freeBytes: Long, bitsPerSecond: Int): Long =
+    if (freeBytes <= 0 || bitsPerSecond <= 0) 0 else freeBytes * 8 / bitsPerSecond
