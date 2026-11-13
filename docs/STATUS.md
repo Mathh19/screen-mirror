@@ -28,13 +28,16 @@
 - Ciclo 2: B-12 CI (`.github/workflows/ci.yml`, actions fixadas por SHA, Dependabot), B-03/B-04 (D-pad, Back fecha painel,
   timer `Type.Metric`, foco em Switch/Slider), B-05 (literais → tokens), B-13 (Sobre + licenças com texto Apache-2.0 embutido).
   Revisões ciclo 2: QA BUG-01..03, SEC-01/02, design (Back, 48dp, TalkBack) corrigidos.
+- Ciclo 3 (v0.1.5): revisão das correções de campo v0.1.2..v0.1.4; B-06 (áudio morto aparece na UI), B-11 (fps em faixa contínua).
+  Corrigidos QA BUG-01..05 (permissão de microfone voltou a ser pedida quando o USB direto falha, fallback do AudioRecord,
+  interface USB liberada, avisos órfãos), design (card de aviso limitado, erro mantém overlay) e SEC-01 (release em 2 jobs,
+  build sem credencial). Pendente de aparelho: T-17/T-18 (áudio USB direto).
 
-## Em andamento (ciclo 3)
-- R-01 revisão QA/segurança/design das correções de campo v0.1.2..v0.1.4 (range `c6784b9..HEAD`)
-- B-06 UI quando o áudio cai em runtime · B-11 fps em faixa contínua — dev
+## Em andamento
+- Nada pela metade.
 
 ## Próximo passo
-0. **Instalar a v0.1.4 no celular** (docs/TESTE_NO_CELULAR.md) e executar o roteiro rápido + T-01..T-16 com a placa.
+0. **Instalar a v0.1.5 no celular** (docs/TESTE_NO_CELULAR.md) e executar o roteiro rápido + T-01..T-16 com a placa.
 1. ~~Build local~~ ✅ feito: instalar o NDK 27.2 e o rustup com cargo-ndk (README › Compilando) e rodar `cd native && cargo test` e `./gradlew :app:testDebugUnitTest`. Corrigir eventuais erros de compilação, que são o primeiro risco porque o código nunca foi compilado.
 2. `./gradlew :app:installDebug` em um aparelho com placa MS2109 e executar T-01..T-16 de docs/QA.md. O primeiro item a validar é T-01/T-02, permissão CAMERA + USB.
 3. Conferir visualmente o ícone no launcher (máscara redonda e squircle) e a fonte Satoshi carregada.
@@ -44,11 +47,11 @@
 |---|---|---|
 | B-01 | Validar build e aparelho (próximo passo acima) | dev/qa |
 | B-02 | Suporte a YUY2 (conversão em Rust → Bitmap) — RN-02 | dev |
-| B-06 | Mostrar na UI quando o áudio morrer em runtime (BUG-04 parte UI) | dev |
 | B-07 | Strings em `strings.xml` + inglês | dev |
 | B-09 | Gravação em background (foreground service) — RN-12 | PO decide |
 | B-10 | Captura de tela (foto) · iPadOS (v2) | PO |
-| B-11 | Intervalos contínuos de fps: expor valores intermediários (`ponytail:` em UvcDescriptors) | dev |
+| B-18 | Tolerância de arredondamento no step de fps contínuo (só se uma placa real precisar) | dev |
+| B-19 | Teste unitário da ordem de fontes do AudioMonitor (extrair decisão pura de `start()`) | dev |
 | B-15 | Validar em TV/D-pad e TalkBack: foco volta ao esconder overlay, Back no painel, leitura do switch (T-15) | qa |
 | B-17 | Ciclo de upgrade de versões maiores (AGP 9, Gradle 9, Kotlin 2.4, Compose BOM 2026, jni 0.22, actions v5+): uma por vez, com build + teste em aparelho | dev |
 
