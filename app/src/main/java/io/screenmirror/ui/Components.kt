@@ -30,6 +30,7 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
@@ -249,7 +250,7 @@ fun RecordButton(recording: Boolean, saving: Boolean, enabled: Boolean, onClick:
     val arcStart = if (saving) spinDegrees() else 0f
     Box(
         Modifier
-            .size(Tokens.RecordButton)
+            .requiredSize(Tokens.RecordButton) // never squeezed by a tight row
             .alpha(if (enabled) 1f else Tokens.DisabledAlpha)
             .graphicsLayer { scaleX = scale; scaleY = scale }
             .then(focusRing(interaction, CircleShape))
@@ -264,7 +265,8 @@ fun RecordButton(recording: Boolean, saving: Boolean, enabled: Boolean, onClick:
                     style = Stroke(stroke, cap = StrokeCap.Round),
                 )
             }
-            .clickable(enabled = enabled && !saving, interactionSource = interaction, indication = null, role = Role.Button, onClick = onClick)
+            // Saving keeps it enabled (focusable) so D-pad focus isn't lost; the tap is ignored instead.
+            .clickable(enabled = enabled, interactionSource = interaction, indication = null, role = Role.Button) { if (!saving) onClick() }
             .semantics { contentDescription = if (recording) "Parar gravação" else "Gravar" },
         contentAlignment = Alignment.Center,
     ) {

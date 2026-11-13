@@ -100,6 +100,8 @@ object Tokens {
     val TvBlockMinWidth = 112.dp
     val SidePanelWidth = 360.dp
     val CompactBreakpoint = 600.dp
+    /** Width left beside the side panel under which the controls use the phone layout (compact pill, timer on top). */
+    val NarrowControlsBreakpoint = 480.dp
     const val SheetMaxHeightFraction = 0.72f
     const val DisabledAlpha = 0.45f
     const val SavingAlpha = 0.40f

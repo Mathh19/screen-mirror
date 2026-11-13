@@ -29,12 +29,14 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import io.screenmirror.app.Connection
 
 /** §4.11 / §7.2: ring, title, text and the connection line with the pieces already in place lit. */
 @Composable
-internal fun EmptyState(connection: Connection) = Box(
-    Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(Tokens.Xxl),
+internal fun EmptyState(connection: Connection, margin: Dp) = Box(
+    Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(margin),
     contentAlignment = Alignment.Center,
 ) {
     Column(
@@ -117,5 +119,5 @@ private fun Piece(icon: ImageVector, label: String, lit: Boolean, modifier: Modi
     Box(Modifier.size(Tokens.Piece).then(frame), contentAlignment = Alignment.Center) {
         Icon(icon, contentDescription = null, tint = if (lit) Tokens.Mint else Tokens.TextSecondary)
     }
-    Text(label, style = Type.Caption, textAlign = TextAlign.Center, maxLines = 2)
+    Text(label, style = Type.Caption, textAlign = TextAlign.Center, maxLines = 3, overflow = TextOverflow.Ellipsis)
 }

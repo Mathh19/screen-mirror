@@ -171,8 +171,8 @@ internal fun SettingsPanel(
             Section("Gravações")
             RecordingsRow(s.lastRecording != null, onOpenLast)
 
-            Row(Modifier.padding(top = Tokens.Sm), verticalAlignment = Alignment.CenterVertically) {
-                Text("${stringResource(R.string.app_name)} ${appVersion()}", style = Type.Caption, modifier = Modifier.weight(1f))
+            Column(Modifier.padding(top = Tokens.Sm)) {
+                Text("${stringResource(R.string.app_name)} ${appVersion()}", style = Type.Caption)
                 TextAction("Licenças de código aberto", Tokens.VioletText) { licenses = true }
             }
         }

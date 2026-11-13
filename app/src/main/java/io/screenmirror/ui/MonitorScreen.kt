@@ -147,17 +147,20 @@ fun MonitorScreen(c: MonitorController) {
         val controls = overlay && streaming
         val enter = fadeIn(tween(Tokens.FadeInMs, easing = Tokens.FadeInEasing))
         val exit = fadeOut(tween(Tokens.FadeOutMs))
+        val margin = if (compact) Tokens.MarginCompact else Tokens.MarginWide
         VideoSurface(c.renderer)
-        if (!streaming) EmptyState(s.connection)
+        if (!streaming) EmptyState(s.connection, margin)
 
         // §3.1: phone footer sits on a 60 % → 0 black scrim.
         AnimatedVisibility(controls && compact && !panel, Modifier.align(Alignment.BottomCenter), enter = enter, exit = exit) {
             Box(Modifier.fillMaxWidth().height(Tokens.ScrimHeight).background(Tokens.Scrim))
         }
 
-        val margin = if (compact) Tokens.MarginCompact else Tokens.MarginWide
         // §3.6: pill, notices and buttons slide clear of the side panel in 200ms.
-        val shift by animateDpAsState(if (panel && !compact) Tokens.SidePanelWidth else 0.dp, tween(Tokens.ShiftMs), label = "shift")
+        val panelWidth = if (panel && !compact) Tokens.SidePanelWidth else 0.dp
+        val shift by animateDpAsState(panelWidth, tween(Tokens.ShiftMs), label = "shift")
+        // Decided by the width left beside the panel, not the screen: a landscape phone keeps only ~392dp.
+        val narrow = maxWidth - panelWidth < Tokens.NarrowControlsBreakpoint
         Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(start = margin, end = margin, bottom = margin)) {
             val clearPanel = Modifier.padding(end = shift)
             Column(
@@ -165,7 +168,7 @@ fun MonitorScreen(c: MonitorController) {
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(Tokens.Sm),
             ) {
-                AnimatedVisibility(controls, enter = enter, exit = exit) { StatusPill(s, compact) }
+                AnimatedVisibility(controls, enter = enter, exit = exit) { StatusPill(s, narrow) }
                 // §4.2: notices stay visible with the controls hidden.
                 s.notices.forEach { item ->
                     key(item.id) {
@@ -188,7 +191,7 @@ fun MonitorScreen(c: MonitorController) {
                 when {
                     tv -> TvBar(s, preset, tvOpenedFrom, settingsFocus, c::toggleRecording) { index -> tvOpenedFrom = index; panel = true; touch() }
                     compact -> PhoneControls(s, settingsFocus, togglePanel, c::toggleRecording, openLast)
-                    else -> WideControls(s, settingsFocus, togglePanel, c::toggleRecording, openLast)
+                    else -> WideControls(s, narrow, settingsFocus, togglePanel, c::toggleRecording, openLast)
                 }
             }
         }
@@ -263,16 +266,23 @@ private fun PhoneControls(s: UiState, settingsFocus: FocusRequester, onSettings:
     }
 }
 
-/** Landscape / tablet: bottom-right row [timer] · [última] · Ajustes · Gravar. */
+/** Landscape / tablet: bottom-right row [timer] · [última] · Ajustes · Gravar; [narrow] puts the timer above the row. */
 @Composable
-private fun WideControls(s: UiState, settingsFocus: FocusRequester, onSettings: () -> Unit, onRecord: () -> Unit, onOpenLast: () -> Unit) = Row(
-    horizontalArrangement = Arrangement.spacedBy(Tokens.Lg),
-    verticalAlignment = Alignment.CenterVertically,
-) {
-    if (s.recording) RecordingTimer(s, wide = true)
-    s.lastRecording?.let { LastRecordingButton(it, onOpenLast) }
-    SettingsButton(settingsFocus, onSettings)
-    RecordButton(s.recording, s.saving, enabled = true, onClick = onRecord)
+private fun WideControls(
+    s: UiState,
+    narrow: Boolean,
+    settingsFocus: FocusRequester,
+    onSettings: () -> Unit,
+    onRecord: () -> Unit,
+    onOpenLast: () -> Unit,
+) = Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(Tokens.Md)) {
+    if (s.recording && narrow) RecordingTimer(s, wide = false)
+    Row(horizontalArrangement = Arrangement.spacedBy(Tokens.Lg), verticalAlignment = Alignment.CenterVertically) {
+        if (s.recording && !narrow) RecordingTimer(s, wide = true)
+        s.lastRecording?.let { LastRecordingButton(it, onOpenLast) }
+        SettingsButton(settingsFocus, onSettings)
+        RecordButton(s.recording, s.saving, enabled = true, onClick = onRecord)
+    }
 }
 
 @Composable
@@ -353,7 +363,8 @@ private fun StatusPill(s: UiState, compact: Boolean) = Pill {
         Modifier.semantics { contentDescription = "Saúde do sinal"; stateDescription = healthName(health) },
     )
     if (!compact && health != null) {
-        Text("${s.measuredFps} fps reais", style = Type.Caption.copy(color = if (health == SignalHealth.GOOD) Tokens.TextSecondary else color), maxLines = 1)
+        // The bars carry the health color; red text on the pill is only ~4:1, so the number keeps the text color.
+        Text("${s.measuredFps} fps reais", style = Type.Caption, maxLines = 1)
     }
     PillDivider()
     if (s.audio == AudioMonitor.Result.STARTED) {
@@ -385,10 +396,10 @@ private fun TvBar(s: UiState, preset: PresetMode?, focusIndex: Int, focus: Focus
         TvBlock(
             if (s.recording) "Parar" else "Gravar",
             if (s.recording) elapsedText(elapsedSeconds(s.recordingSince)) else "Pronto",
-            at(0), enabled = !s.saving, onClick = onRecord,
+            at(0), onClick = { if (!s.saving) onRecord() }, // stays focusable while saving so the D-pad doesn't jump
         ) {
             val glyph = if (s.recording) RoundedCornerShape(Tokens.RecordSquareRadius) else CircleShape
-            Box(Modifier.size(Tokens.IconSmall).clip(glyph).background(Tokens.Red))
+            Box(Modifier.size(Tokens.Icon).clip(glyph).background(Tokens.Red))
         }
         TvBlock("Qualidade", preset?.let { presetName(it.preset) } ?: "${s.mode?.height ?: 0}p · $fps", at(1), onClick = { onOpenPanel(1) }) { BlockIcon(AppIcons.Hd) }
         TvBlock("Tela", scaleLabel(s.scale), at(2), onClick = { onOpenPanel(2) }) { BlockIcon(AppIcons.AspectRatio) }

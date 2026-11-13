@@ -71,7 +71,8 @@ fun LicensesPanel(onClose: () -> Unit) = Dialog(onDismissRequest = onClose, prop
             }
         }
         // weight(fill = false): header and "Fechar" stay fixed, the list scrolls when the screen is short.
-        Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
+        // Padding inside the scroll so the focus ring of the first/last item isn't clipped.
+        Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(vertical = Tokens.Sm)) {
             thirdParties.forEach { n ->
                 FocusableItem {
                     Text(n.name, style = Type.Body)
