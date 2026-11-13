@@ -390,3 +390,6 @@ Ajustes · Fechar ajustes · Gravar · Parar gravação · Abrir última gravaç
 - **"Gravações › Abrir"** abre a última gravação. Sem nenhuma gravação, o botão some, porque o Android não tem um *intent* confiável para abrir uma pasta.
 - **Predefinições** são calculadas a partir dos modos que a placa anuncia (§4.6), por uma função pura em `domain/` com teste.
 - **Marca (§8):** ícone e banner seguem os atuais até chegar o vetor final.
+- **Sombras e brilhos (§3.4):** não implementados no DS-1. As superfícies a 90–96% já garantem o contraste; `Modifier.shadow` do Android não reproduz brilho colorido. Revisitar se o teste em aparelho pedir mais separação do vídeo.
+- **Última gravação (§4.5):** vale só durante a sessão do app; reabrir o app começa sem miniatura.
+- **Placa que falha no 1º modo** (sem modo anterior para voltar) mostra "Falha ao abrir" em vez de "Modo recusado", porque não há para onde voltar.
