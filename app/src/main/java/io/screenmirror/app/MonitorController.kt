@@ -46,7 +46,7 @@ data class UiState(
     val scale: ScaleMode = ScaleMode.FIT,
     val audioOn: Boolean = true,
     val audio: AudioMonitor.Result? = null,
-    /** USB input name, failure reason and live peak level (0..1) — shown in the audio section. */
+    /** USB input name, failure reason and live peak level (0..1; -1 = not measured yet) — shown in the audio section. */
     val audioInput: String? = null,
     val audioError: String? = null,
     val audioLevel: Float = 0f,
@@ -107,8 +107,11 @@ class MonitorController(private val context: Context, background: Int, private v
         // B-06: runs on the audio thread; no restart here, AudioDeviceCallback/reconnect cover that.
         audio.onStopped = { reason ->
             Log.w(TAG, "audio stopped: $reason")
-            // A restart may already be running by the time this posts; don't overwrite its state.
-            ui { if (audio.isRunning) it else it.copy(audio = AudioMonitor.Result.FAILED, audioError = reason, audioLevel = 0f) }
+            work {
+                if (audio.isRunning) return@work // a restart already took over; don't stop it or overwrite its state
+                audio.stop() // BUG-03: release the USB interface the dead loop still holds
+                ui { it.copy(audio = AudioMonitor.Result.FAILED, audioError = reason, audioLevel = 0f) }
+            }
         }
         state = UiState(scale = settings.scale, audioOn = settings.audioOn, volume = settings.volume)
         audioManager.registerAudioDeviceCallback(audioDevices, main)
@@ -119,13 +122,13 @@ class MonitorController(private val context: Context, background: Int, private v
     fun onWaitingPermission() = ui { it.copy(connection = Connection.WAITING_PERMISSION) }
 
     fun onPermissionDenied() {
-        if (state.connection != Connection.STREAMING) ui { it.copy(connection = Connection.NO_DEVICE, notice = Notice.PERMISSION_DENIED) }
+        if (state.connection != Connection.STREAMING) ui { it.copy(connection = Connection.NO_DEVICE, notice = Notice.PERMISSION_DENIED, noticeDetail = null) }
     }
 
     fun connect(device: UsbDevice) = work {
         if (camera != null && deviceName == device.deviceName) return@work
         disconnect(null)
-        ui { it.copy(connection = Connection.CONNECTING, notice = null) }
+        ui { it.copy(connection = Connection.CONNECTING, notice = null, noticeDetail = null) }
         val cam = try {
             UvcCamera.open(usbManager, device)
         } catch (e: Exception) {
@@ -139,7 +142,7 @@ class MonitorController(private val context: Context, background: Int, private v
         audio.usbFallback = { UsbAudioInput.open(usbManager, device) }
         val modes = cam.info.modes
         val (mode, fps) = pickMode(modes, settings) ?: run {
-            ui { it.copy(connection = Connection.NO_DEVICE, modes = modes, notice = Notice.NO_SUPPORTED_FORMAT) }
+            ui { it.copy(connection = Connection.NO_DEVICE, modes = modes, notice = Notice.NO_SUPPORTED_FORMAT, noticeDetail = null) }
             return@work
         }
         ui { it.copy(modes = modes) }
@@ -185,7 +188,7 @@ class MonitorController(private val context: Context, background: Int, private v
         ui { it.copy(audioOn = on) }
         work {
             saveSettings(settings.copy(audioOn = on))
-            if (on) startAudioIfWanted() else { audio.stop(); ui { it.copy(audio = null, audioLevel = 0f) } }
+            if (on) startAudioIfWanted() else { audio.stop(); ui { it.copy(audio = null, audioError = null, audioLevel = 0f) } }
         }
     }
 
@@ -245,20 +248,20 @@ class MonitorController(private val context: Context, background: Int, private v
         val input = audio.inputName
         val error = audio.lastError
         if (error != null) Log.w(TAG, "audio: $error")
-        ui { it.copy(audio = result, audioInput = input, audioError = error, audioLevel = 0f) }
+        ui { it.copy(audio = result, audioInput = input, audioError = error, audioLevel = -1f) }
     }
 
     private fun startRecording() {
         val mode = currentMode() ?: return
         if (!Recorder.hasFreeSpace()) { // RN-08
-            ui { it.copy(notice = Notice.LOW_STORAGE) }
+            ui { it.copy(notice = Notice.LOW_STORAGE, noticeDetail = null) }
             return
         }
         val rec = try {
             Recorder.start(context, mode.first.width, mode.first.height, mode.second, withAudio = audio.isRunning) // RN-06
         } catch (e: Exception) {
             Log.w(TAG, "recorder start failed", e)
-            ui { it.copy(notice = Notice.RECORDING_FAILED) }
+            ui { it.copy(notice = Notice.RECORDING_FAILED, noticeDetail = null) }
             return
         }
         recorder = rec
@@ -273,7 +276,7 @@ class MonitorController(private val context: Context, background: Int, private v
         pipeline.recorder = null
         audio.sink = null
         val uri = runCatching { rec.stop() }.getOrNull()
-        ui { it.copy(recording = false, notice = if (uri != null) Notice.RECORDING_SAVED else Notice.RECORDING_FAILED) }
+        ui { it.copy(recording = false, notice = if (uri != null) Notice.RECORDING_SAVED else Notice.RECORDING_FAILED, noticeDetail = null) }
     }
 
     /** Last successfully started mode, tracked in settings (worker-owned). */
@@ -292,7 +295,8 @@ class MonitorController(private val context: Context, background: Int, private v
         camera?.close()
         camera = null
         deviceName = null
-        ui { it.copy(connection = Connection.NO_DEVICE, mode = null, modes = emptyList(), measuredFps = 0, audio = null, notice = notice ?: it.notice) }
+        ui { it.copy(connection = Connection.NO_DEVICE, mode = null, modes = emptyList(), measuredFps = 0, audio = null, audioError = null,
+            notice = notice ?: it.notice, noticeDetail = if (notice != null) null else it.noticeDetail) }
     }
 
     private fun loadSettings() = Settings(

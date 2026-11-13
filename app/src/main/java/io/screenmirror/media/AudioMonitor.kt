@@ -61,14 +61,14 @@ class AudioMonitor(private val context: Context) {
         stop() // BUG-04: release objects left behind by a loop that died on error
         lastError = null
         val granted = context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
-        val systemInput = if (granted) usbInput() else null
-        val src: PcmSource = when {
-            systemInput != null -> openSystem(systemInput) ?: return Result.FAILED
-            else -> {
-                val fallback = usbFallback ?: return if (granted) Result.NO_DEVICE else Result.NO_PERMISSION
-                try { fallback() } catch (e: Exception) { return fail("USB direto: ${e.message}") }
+        // System input first; if missing or it fails, read the card directly. Only when both are out and
+        // RECORD_AUDIO is missing report NO_PERMISSION, so the controller asks for it (the system input may then work).
+        val src = (if (granted) usbInput() else null)?.let { openSystem(it) } ?: openFallback()
+            ?: return when {
+                !granted -> Result.NO_PERMISSION
+                lastError != null -> Result.FAILED
+                else -> Result.NO_DEVICE
             }
-        }
         val outMin = AudioTrack.getMinBufferSize(SAMPLE_RATE, AudioFormat.CHANNEL_OUT_STEREO, AudioFormat.ENCODING_PCM_16BIT)
         val t = try {
             AudioTrack.Builder()
@@ -128,6 +128,15 @@ class AudioMonitor(private val context: Context) {
         }
         fail("AudioRecord: ${errors.joinToString("; ")}")
         return null
+    }
+
+    /** Opens [usbFallback]; on failure appends its reason to [lastError] (keeping a system-input failure). */
+    private fun openFallback(): PcmSource? {
+        val fallback = usbFallback ?: return null
+        return try { fallback() } catch (e: Exception) {
+            lastError = listOfNotNull(lastError, "USB direto: ${e.message}").joinToString(" · ")
+            null
+        }
     }
 
     private class SystemSource(private val record: AudioRecord, override val name: String) : PcmSource {

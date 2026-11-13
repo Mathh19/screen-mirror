@@ -58,6 +58,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -89,9 +90,11 @@ fun MonitorScreen(c: MonitorController) {
     val settingsFocus = remember { FocusRequester() }
     var restoreFocus by remember { mutableStateOf(false) }
 
-    // RF-07: overlay hides after a timeout (even with D-pad focus on a control), never while the panel is open or without signal.
-    LaunchedEffect(overlay, panel, touchedAt, streaming) {
-        if (overlay && !panel && streaming) {
+    // RF-07: overlay hides after a timeout (even with D-pad focus on a control), never while the panel is open,
+    // without signal or while an error notice waits to be dismissed.
+    val errorShown = s.notice?.isError == true
+    LaunchedEffect(overlay, panel, touchedAt, streaming, errorShown) {
+        if (overlay && !panel && streaming && !errorShown) {
             delay(Tokens.OverlayTimeoutMs)
             overlay = false
         }
@@ -225,6 +228,7 @@ private fun NoticeCard(notice: Notice, detail: String?, onDismiss: () -> Unit) {
     val interaction = remember { MutableInteractionSource() }
     Pill(
         Modifier
+            .widthIn(max = Tokens.SidePanelWidth)
             .defaultMinSize(minHeight = Tokens.Touch)
             .then(focusRing(interaction, RoundedCornerShape(Tokens.RadiusChip))) // border draws over the Pill's own fill
             .clickable(interactionSource = interaction, indication = null, role = Role.Button, onClickLabel = "Dispensar", onClick = onDismiss),
@@ -232,7 +236,7 @@ private fun NoticeCard(notice: Notice, detail: String?, onDismiss: () -> Unit) {
         PulsingDot(color, pulsing = false)
         Column {
             Text(text, style = Type.Body)
-            detail?.let { Text(it, style = Type.Caption) }
+            detail?.let { Text(it, style = Type.Caption, maxLines = 2, overflow = TextOverflow.Ellipsis) }
         }
     }
 }
@@ -251,7 +255,7 @@ private fun SettingsPanel(s: UiState, c: MonitorController, modifier: Modifier, 
             }
         }
         val locked = s.recording // RN-04
-        if (locked) Text("Pare a gravação para alterar resolução, fps ou áudio", style = Type.Label.copy(color = Tokens.Warning))
+        if (locked) Text("Pare a gravação para alterar resolução, fps ou áudio", style = Type.Caption.copy(color = Tokens.Warning))
 
         SectionLabel("Resolução")
         ChipRow {
@@ -299,8 +303,8 @@ private fun SettingsPanel(s: UiState, c: MonitorController, modifier: Modifier, 
                 colors = SwitchDefaults.colors(checkedTrackColor = Tokens.Accent, checkedThumbColor = Tokens.TextPrimary),
             )
         }
-        audioStatus(s.audio)?.let { Text(it, style = Type.Label.copy(color = Tokens.Warning)) }
-        s.audioError?.let { Text(it, style = Type.Caption) } // technical reason, for bug reports
+        audioStatus(s.audio)?.let { Text(it, style = Type.Caption.copy(color = Tokens.Warning)) }
+        if (s.audioOn && s.audio != AudioMonitor.Result.STARTED) s.audioError?.let { Text(it, style = Type.Caption) } // for bug reports
         if (s.audio == AudioMonitor.Result.STARTED) AudioLevel(s.audioInput, s.audioLevel)
         val sliderInteraction = remember { MutableInteractionSource() }
         Slider(
@@ -344,10 +348,13 @@ private fun ChipRow(content: @Composable () -> Unit) = Row(
 /** Live input meter: tells "no audio arriving" apart from "arriving but not audible". */
 @Composable
 private fun AudioLevel(input: String?, level: Float) {
-    Text(
-        if (level > Tokens.SilenceLevel) "Recebendo áudio de ${input ?: "USB"}" else "Conectado a ${input ?: "USB"} — sem som chegando",
-        style = Type.Caption,
-    )
+    val name = input ?: "USB"
+    val text = when {
+        level < 0f -> "Conectando ao áudio…" // no reading yet
+        level > Tokens.SilenceLevel -> "Recebendo áudio de $name"
+        else -> "Conectado a $name — sem som chegando"
+    }
+    Text(text, style = Type.Caption)
     Box(
         Modifier.fillMaxWidth().height(Tokens.MeterHeight).clip(RoundedCornerShape(Tokens.MeterHeight))
             .background(Tokens.SurfaceStroke),
