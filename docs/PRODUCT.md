@@ -60,6 +60,7 @@ várias placas simultâneas, edição de vídeo.
 | U-04 | Licença do código | ✅ Usuário pediu a mais segura por ora → **proprietária** (todos os direitos reservados). Reversível: pode virar Apache-2.0 depois |
 
 ## Log de decisões do PO
+- 2026-11-13: Design system v0.2 (redesign do usuário via Claude Design) substitui o v0.1. Sem blur (Compose não tem backdrop blur), mono do sistema em vez de JetBrains Mono, ícones próprios em vez de icons-extended. Só erros que pedem ação (gravação falhou, falha ao abrir) ficam até tocar; o resto some em 4 s. Detalhes em DESIGN_SYSTEM.md §11.
 - 2026-11-12: Android primeiro (maior base com USB host/OTG). minSdk 29 (Android 10): MediaStore sem permissão de armazenamento, cobre ~90% dos aparelhos ativos.
 - 2026-11-12: MJPEG-only no MVP — é o formato de 1080p em praticamente todas as placas baratas.
 - 2026-11-13: YUY2 entra (ciclo 4): muitas placas só oferecem certos modos em YUY2; RN-03 continua preferindo a maior resolução MJPEG.

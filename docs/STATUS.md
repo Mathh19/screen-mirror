@@ -36,7 +36,9 @@
   usava modo sem formato) corrigido, laço de vídeo não derruba mais o app, textos para leigos. Pendente de aparelho: T-19.
 
 ## Em andamento
-- Nada pela metade.
+- Ciclo 5 (`feat/design-v0.2`): implementar DESIGN_SYSTEM.md v0.2.
+  DS-1 = tokens, componentes e overlay (pill de saúde, avisos, gravar 72dp, última gravação, barra da TV).
+  DS-2 = painel com predefinições, estado vazio com linha de encaixe e onboarding.
 
 ## Próximo passo
 0. **Instalar a v0.1.6 no celular** (docs/TESTE_NO_CELULAR.md) e executar o roteiro rápido + T-01..T-16 com a placa.

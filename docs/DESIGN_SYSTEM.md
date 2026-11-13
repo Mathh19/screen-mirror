@@ -1,93 +1,392 @@
-# Design System — "Glass Console"
+# Screen Mirror — Design System v0.2
 
-> Dono: **Design**. Implementação: [app/src/main/java/io/screenmirror/ui/Theme.kt](../app/src/main/java/io/screenmirror/ui/Theme.kt).
-> Todo valor visual no código vem dos tokens abaixo — nada de cor/tamanho "solto" em tela.
+> Documento de handoff para PO e desenvolvimento. Evolui a identidade aprovada (Satoshi, preto, violeta → menta) sem trocá-la.
+> Referência visual e interativa: `Screen Mirror.dc.html` (canvas) e `SM Screen.dc.html` (tela paramétrica / protótipo).
+> Alvo técnico: Android 10+ · Jetpack Compose + Material 3 · pt-BR.
 
-## Inspiração
-Referência validada pelo usuário (print do Dribbble "AI-Enhanced E-commerce Data-Driven Platform" / "Revenue Pulse AI"):
-fundo preto, cards `#1C1A26` com borda sutil, gradiente **violeta `#6667FD` → menta `#66FDB1`**, anel luminoso,
-legendas em MAIÚSCULAS violeta, números grandes em negrito, pill "● LIVE" verde, tipografia **Satoshi**.
+---
 
-**Princípio do produto:** o conteúdo é o vídeo. A UI é um *overlay* discreto em vidro escuro que some sozinho.
+## 1. Princípios
 
-## Tokens
-### Cor
-| Token | Hex | Uso |
+1. **O vídeo é o conteúdo.** Toda a UI é uma camada por cima do vídeo e some sozinha após 4 s sem interação.
+2. **Escuro sempre.** Não há tema claro.
+3. **Diagnóstico honesto.** Primeiro uma frase simples dizendo o que aconteceu e o que fazer. Depois, se houver, uma linha técnica em fonte mono.
+4. **Qualquer tela.** São 4 formatos (celular em pé, celular deitado, tablet e TV), e tudo funciona com D-pad.
+5. **Nada sai do aparelho.** Sem login, sem internet, sem anúncios.
+
+---
+
+## 2. O que mudou em relação à v0.1.6
+
+| # | Mudança | Problema do brief que resolve |
 |---|---|---|
-| `bg` | `#000000` | fundo/letterbox (preto puro: OLED apaga o pixel) |
-| `surface` | `#1C1A26` @ 90% | cards/painéis de vidro (90% garante contraste sobre vídeo claro) |
-| `surfaceStroke` | `#FFFFFF` @ 8% | borda 1dp dos cards |
-| `textPrimary` | `#F7F7FB` | texto principal |
-| `textSecondary` | `#A6A4B8` | texto de apoio (`caption`) |
-| `accent` | `#6667FD` | seleção, botões primários |
-| `accentAlt` | `#66FDB1` | segundo ponto do gradiente, "ao vivo" |
-| `accentSoft` | `#9091FE` | rótulos de seção em MAIÚSCULAS (como na referência) |
-| `gradient` | `accent → accentAlt` 135° | chip ativo, slider, destaque de métrica |
-| `onGradient` | = `bg` | texto sobre o gradiente (≥4.6:1) |
-| `focus` | = `textPrimary` | anel de foco D-pad (visível sobre gradiente e vidro) |
-| `live` | = `accentAlt` | "sinal OK" |
-| `record` | `#FF4D6D` | gravação/erro |
-| `warning` | `#FBBF24` | avisos (formato não suportado, pouco espaço) |
+| 1 | **Onboarding em 2 telas** antes dos diálogos do Android: encaixe físico + por que pedimos “câmera” | §7.1 |
+| 2 | **Ajustes com predefinições** (Menor atraso / Equilibrado / Melhor qualidade) no topo; resolução e fps em “Avançado” | §7.2 |
+| 3 | **Resoluções em grade de 2 colunas**, sem rolagem horizontal escondida | §7.3 |
+| 4 | **Atalho “última gravação”** (miniatura 56dp) + **tempo restante** junto do timer + bloco “Gravações” no painel | §7.4 |
+| 5 | **Pill com saúde do sinal** (barras coloridas = fps reais ÷ fps pedidos), tag “sem compressão” e **mini-medidor de som** | §7.5 e §7.7 |
+| 6 | **Estado vazio com linha de encaixe** (Console › Placa › OTG › Aparelho), em que cada peça já conectada acende | §7.6 |
+| 7 | **Layout próprio para TV**: escala 1,25× e barra de blocos com valor atual | §7.8 |
+| 8 | **Dois tokens novos de violeta** para cumprir contraste ≥ 4,5:1 | acessibilidade |
+| 9 | Botão de gravar de **64 → 72dp** (ação principal sobre o vídeo) | — |
+| 10 | Licenças rebaixadas para um link no rodapé do painel | §7.2 |
 
-### Tipografia — Satoshi (ITF FFL; baixada no build, ver ADR-005)
-| Token | Tamanho/peso | Uso |
+---
+
+## 3. Tokens
+
+### 3.1 Cores
+
+| Token | Valor | Uso | Contraste (sobre `#1C1A26`) |
+|---|---|---|---|
+| `bg` | `#000000` | Fundo do app, faixas pretas do vídeo, scrim | — |
+| `surface` | `#1C1A26` @ 90–96% | Pill, avisos, painel, diálogos | — |
+| `surface2` | `#252233` | Chips, predefinições, blocos dentro do painel | — |
+| `surfacePressed` | `#2E2B40` | Fundo pressionado; fundo do foco na TV | — |
+| `border` | `#FFFFFF` @ 8% | Contorno de superfícies | — |
+| `text` | `#F7F7FB` | Títulos, valores, corpo | 16,1:1 |
+| `textSecondary` | `#A6A4B8` | Descrições, legendas, linha técnica | 7,1:1 |
+| `violet` | `#6667FD` | Borda de selecionado, gradiente, ícones. **Não usar em texto** | 3,6:1 |
+| `violetText` **(novo)** | `#9A9BFF` | Rótulos MAIÚSCULOS, links | 7,0:1 |
+| `violetStrong` **(novo)** | `#5B5CF6` | Fundo do botão principal (texto branco) | 4,9:1 com branco |
+| `mint` | `#66FDB1` | Ao vivo, sucesso, sinal bom, marcador de seleção | 13,3:1 |
+| `red` | `#FF4D6D` | Gravar, erro, sinal ruim | 5,3:1 |
+| `yellow` | `#FBBF24` | Atenção, sinal instável | 10,3:1 |
+| `gradientSignal` | `#6667FD → #66FDB1` (135° ou 90°) | Anel, medidor, chave ligada, marca. Só decorativo | — |
+
+**Superfícies de seleção (derivadas):**
+- Chip / opção selecionada: fundo `violet` @ 20% + borda 1dp `violet`.
+- Predefinição selecionada: fundo `linear-gradient(135°, violet @ 26%, mint @ 6%)` + borda 1dp `violet` + rádio em `mint`.
+- Aviso de atenção no painel: fundo `yellow` @ 12% + borda `yellow` @ 35%.
+
+**Contraste sobre vídeo claro:** todo texto sobre o vídeo fica dentro de uma `surface` com pelo menos 90% de opacidade, nunca solto. No phone, os controles inferiores têm um scrim de `#000` 60% → 0% de baixo para cima.
+
+**Fallback sem blur (Android < 12):** sem `RenderEffect`, todas as superfícies ficam com 96% de opacidade. O contraste não muda.
+
+### 3.2 Tipografia
+
+Fontes: **Satoshi** (Regular 400 / Medium 500 / Bold 700) e **JetBrains Mono** (OFL), esta só para a linha técnica.
+Números sempre com **algarismos tabulares** (`fontFeatureSettings = "tnum"`).
+
+| Estilo | Tamanho / peso / altura | Uso |
 |---|---|---|
-| `metric` | 28sp / Bold, tabular | fps real, timer de gravação |
-| `title` | 18sp / Bold | títulos de seção do painel |
-| `body` | 14sp / Medium | opções |
-| `label` | 12sp / Medium, +0.8 tracking, MAIÚSCULAS, `accentSoft` | rótulos de grupo |
-| `caption` | 12sp / Regular, `textSecondary` | informação secundária |
+| Display | 28sp · Bold · 1.12 | Títulos do onboarding |
+| Métrica | 32sp · Bold · tabular | Timer de gravação (28sp em telas largas) |
+| Título | 20sp · Bold | Cabeçalho do painel, título do estado vazio |
+| Item | 15sp · Bold | Nome de predefinição, linhas do painel |
+| Corpo | 14sp · Medium · 1.4 | Mensagens, avisos |
+| Rótulo | 12sp · Bold · MAIÚSCULAS · +0.12em · `violetText` | Títulos de seção (QUALIDADE, SOM…) |
+| Legenda | 12sp · Medium · `textSecondary` | Descrições, detalhes |
+| Técnico | JetBrains Mono 11sp · Regular · `textSecondary` | Linha técnica dos avisos (máx. 2 linhas, reticências) |
 
-### Espaço, forma, movimento
-- Espaçamento base 4dp: `xs 4 · sm 8 · md 12 · lg 16 · xl 24`.
-- Raio: cards `16dp`, chips `12dp`, botão gravar = círculo.
-- Alvo de toque mínimo **48dp**.
-- Medidor de áudio: `MeterHeight` 6dp; `SilenceLevel` 0.005 (pico abaixo disso = silêncio).
-- Overlay: aparece 200ms fade; some após **4 s** sem interação, mesmo com foco de D-pad num controle (não some com painel aberto); ao sumir, o foco vai para a raiz e qualquer tecla D-pad traz o overlay de volta.
-- Gravando: ponto `record` pulsando 1 s (`PulseMs`, alpha até `PulseMinAlpha` 0.25); timer atualiza a cada `TimerTickMs` 500ms.
+**TV:** a escala inteira é multiplicada por **1,25** (ex.: corpo 14 → 17,5dp).
 
-## Componentes
-| Componente | Descrição |
+### 3.3 Espaço, forma e tamanhos
+
+| Token | Valor |
 |---|---|
-| `GlassCard` | `surface` + `surfaceStroke`, raio 16, padding lg |
-| `StatusPill` | topo: ● live/aguardando (pulsa `record` gravando) · `1920×1080 · 60 fps` (fps **aplicado** pela placa; cai para o pedido se desconhecido) · fps medido (só ≥600dp) |
-| `NoticeCard` | `Pill` sob o `StatusPill`, ≥48dp, focável (anel `focus`), toque/OK dispensa. Ponto de cor = severidade (`live` sucesso, `warning` aviso, `record` erro) + mensagem `body`. Linha opcional de **detalhe técnico** em `caption` (motivo do driver/exceção, para relato de bug): largura máx. `SidePanelWidth` (360dp), detalhe em no máx. **2 linhas** com reticências — nunca empurra o card além de ~1/4 da tela em 4,7" retrato. `FPS_ADJUSTED` é informativo (some em 4 s), detalhe "pedido X fps · placa aplicou Y fps". Erros ficam até dispensar e mantêm o overlay visível. |
-| `AudioLevel` | só com áudio iniciado: `caption` "Recebendo áudio de {entrada}" ou, com pico < `SilenceLevel` (≈ -46 dBFS), "Conectado a {entrada} — sem som chegando"; abaixo, barra largura total, altura `MeterHeight` 6dp, trilho `surfaceStroke`, preenchimento `gradient` proporcional ao pico (0–1). Decorativa (o texto é o que o TalkBack lê). |
-| Status de áudio | sob "Som da placa": motivo em `caption` cor `warning` (sem permissão / sem entrada / falha) + detalhe técnico em `caption`; só quando o áudio está ligado e **não** iniciou. |
-| `OptionChip` | chip selecionável; ativo = gradiente; desabilitado = 38% opacidade + motivo |
-| Chips de resolução | ordem: suportadas (maior → menor) e depois "· não suportado". Mesma resolução nos dois formatos: MJPEG primeiro com rótulo puro (`1920×1080`), YUY2 como `1920×1080 · sem compressão`. Nunca expor "MJPEG"/"YUY2" no rótulo nem no texto do aviso; o nome técnico vai só na linha de detalhe (`caption`). Rótulo em uma linha (sem quebra); a linha rola na horizontal. |
-| `SegmentedScale` | Ajustar / Preencher / Esticar / 1:1 com ícone |
-| `RecordButton` | círculo 64dp, anel `record`; gravando vira quadrado + `Pill` ao lado com timer `metric` |
-| `SettingsPanel` | agrupa Resolução, FPS, Tela, Áudio e Sobre (nome + versão, link de licenças) com `label` |
-| `ListButton` | ação de texto em largura total, ≥48dp, borda `surfaceStroke` + anel de foco |
-| `LicensesPanel` | diálogo `GlassCard` rolável com componente · licença · URL (espelha THIRD_PARTY_NOTICES.md) + item "Ver texto da Apache License 2.0" (texto integral, um parágrafo focável por vez) |
-| `SignalRing` | anel em gradiente com brilho (eco do anel da referência); gira enquanto conecta |
-| `EmptyState` | `SignalRing` + título + instrução ("Conecte a placa de captura…") |
+| Grade base | 4dp |
+| Espaços | 4 · 8 · 12 · 16 · 20 · 24 · 32 |
+| Margem da tela | 16dp (celular) · 24dp (telas largas) |
+| Raio tag | 6dp |
+| Raio chip | 12dp |
+| Raio card / aviso / predefinição | 16dp |
+| Raio folha / diálogo | 24dp (folha só nos cantos superiores) |
+| Pill e botões redondos | 999 (totalmente arredondado) |
+| Alvo de toque mínimo | **48dp** |
+| Botão Ajustes | 56dp |
+| Botão Gravar | **72dp** (miolo 52dp círculo / 24dp quadrado r6) |
+| Miniatura última gravação | 56dp, raio 14 |
+| Pill de status | altura 40dp |
+| Painel lateral | 360dp |
+| Folha inferior | até 72% da altura |
+| Bloco TV | altura mín. 56dp (×1,25 = 70) |
 
-## Marca e ícone
-**Análise de referências:** Elgato (captura) usa símbolo abstrato e geométrico; OBS, círculo de alto contraste;
-apps "USB Camera" usam câmera literal, genérica e pouco memorável; o "Revenue Pulse" da referência usa uma forma
-construída com **barras verticais em gradiente**, que lembra sinal ou pulso.
-**Conceito escolhido:** contorno de um **monitor** (a função do app) com **barras de pulso** dentro (sinal ao vivo chegando),
-gradiente violeta→menta sobre preto com brilho violeta. Lê bem em 48px, foge dos ícones genéricos de "espelhamento"
-e conversa com a identidade da referência.
-- Fonte da verdade: [brand/icon.svg](brand/icon.svg) (preview). Android: `res/drawable/ic_launcher_{background,foreground,monochrome}.xml`.
-- Ícone adaptativo com camada **monocromática** (ícones temáticos do Android 13+); conteúdo a 85% para caber em qualquer máscara.
+### 3.4 Sombras, brilho e blur
 
-## Layout responsivo
-| Largura | Painel de ajustes |
+| Token | Valor |
 |---|---|
-| < 600dp (celular retrato) | bottom sheet, altura até 70%, rolável |
-| ≥ 600dp (paisagem/tablet/TV) | painel lateral direito 360dp |
-- Respeitar `WindowInsets` (notch/cortes) nos controles; o vídeo ocupa a tela toda.
-- TV/D-pad: todos os controles focáveis (inclusive Switch/Slider), foco visível (borda `focus` 2dp). Abrir ajustes foca o 1º controle do painel; fechar (botão ou Back) devolve o foco a "Ajustes"; com o diálogo de licenças aberto, Back fecha só o diálogo. Overlay some em 4 s mesmo com foco de D-pad; o foco vai para a raiz e qualquer tecla o traz de volta. "Som da placa": a linha inteira é o controle (`toggleable`, papel Switch), lida uma vez pelo TalkBack.
-- Painel lateral aberto (≥600dp): pill e botões se deslocam para não ficarem cobertos.
-- Avisos de **erro** ficam até serem tocados; informativos somem em 4 s.
+| Sombra overlay (pill, avisos) | `0 8 24` · preto 40% |
+| Sombra painel lateral / folha | `-12 0 40` / `0 -12 40` · preto 45–50% |
+| Sombra diálogo | `0 24 60` · preto 60% |
+| Brilho do anel | drop-shadow `0 0 10` · `violet` 60% |
+| Brilho do botão gravar | `0 0 18` · `red` 45% |
+| Brilho do ponto de aviso | `0 0 10` · cor do aviso |
+| Blur pill / botões | 16dp (Android 12+) |
+| Blur painel | 24dp (Android 12+) |
 
-## Checklist de fidelidade (Design revisa o PR do Dev)
-- [ ] Nenhuma cor/dp literal fora de `Theme.kt`.
-- [ ] Alvos ≥ 48dp; `contentDescription` em ícones.
-- [ ] Contraste ≥ 4.5:1 em texto.
-- [ ] Bottom sheet < 600dp, painel lateral ≥ 600dp.
-- [ ] Estados: vazio, sem permissão, formato não suportado, gravando, desabilitado (RN-04).
-- [ ] Overlay some em 4 s; não some com painel aberto.
+### 3.5 Foco (D-pad)
+
+O foco é igual em todos os formatos: **anel de 3dp `#F7F7FB` com 3dp de respiro `#000`** por fora do elemento (dois contornos). O respiro preto garante que o anel aparece sobre vídeo claro e escuro.
+Na **TV**, o elemento com foco também ganha fundo `surfacePressed` e **escala 1,04**.
+Com toque, o anel não aparece (só com navegação por teclado ou D-pad).
+
+### 3.6 Movimento
+
+Apenas fade, escala e cor. Nada que redesenhe pesado sobre o vídeo.
+
+| Evento | Duração / curva |
+|---|---|
+| Controles aparecem | 200ms ease-out (fade) |
+| Controles somem | 300ms, após **4 s** sem interação |
+| Painel / folha entra | 240ms decelerate |
+| Pill e botões se deslocam ao abrir o painel | 200ms ease |
+| Seleção de chip | 120ms |
+| Gravar ⇄ parar (morph círculo → quadrado) | 160ms |
+| Anel “Conectando…” | rotação 1,4 s linear, contínua |
+| Ponto de gravação | pulso de opacidade 1,2 s |
+| Aviso informativo | some em 4 s |
+| Aviso de erro | fica até o toque em ✕ |
+| Medidor de som | atualiza ~8×/s, transição 120ms linear |
+
+---
+
+## 4. Componentes
+
+Estados obrigatórios: **normal · pressionado · foco · selecionado · desabilitado · carregando** (quando se aplicam).
+Desabilitado = opacidade 40–45%, sem interação.
+
+### 4.1 Pill de status
+- Superfície `surface` 90% + borda + blur, altura 40dp, centralizada no topo (20dp no celular, 16dp nas telas largas).
+- Conteúdo: **ponto** (menta = ao vivo; vermelho pulsando = gravando) · **modo** · [tag “sem compressão”] | **barras de saúde** · [fps reais] | **ícone de som + 3 barras de nível**.
+- Celular: modo compacto `1080p · 60`, sem a tag e sem “fps reais”.
+- Telas largas: `1920×1080 · 60 fps` + `58 fps reais`.
+- **Saúde do sinal** (fps reais ÷ fps pedidos): ≥ 93% → 4 barras `mint`; ≥ 80% → 3 barras `yellow` e texto amarelo; < 80% → 2 barras `red`.
+- Com som desligado: ícone `volume_off` em `textSecondary`, sem barras.
+- Com o painel lateral aberto, o pill se centraliza na área que sobra à esquerda do painel.
+
+### 4.2 Aviso (toast)
+- Fica sob o pill, com largura máx. 360dp. Pode haver mais de um empilhado (gap 8).
+- Ponto de cor 8dp (verde / amarelo / vermelho) + mensagem (Corpo) + linha técnica opcional (mono, máx. 2 linhas).
+- Variações: **sucesso + ação** (botão “Abrir” em menta), **atenção**, **atenção + técnico**, **erro + técnico + ✕**.
+- Erros ficam até o toque em ✕ (alvo de 48dp). Os demais somem em 4 s.
+- Os avisos continuam visíveis mesmo com os controles ocultos.
+
+### 4.3 Botão Ajustes
+- Círculo de 56dp, `surface` 90% + borda + blur, ícone `tune`.
+- Pressionado: escala 0,94 + fundo `surfacePressed`. Foco: anel padrão.
+
+### 4.4 Botão Gravar
+- Círculo de 72dp, borda 3dp `#F7F7FB` 90% e fundo `surface` 60%.
+- **Parado:** miolo em círculo vermelho de 52dp com brilho. **Gravando:** quadrado vermelho de 24dp (r6).
+- **Pressionado:** escala 0,94 e miolo `#E0405E`. **Salvando (carregando):** borda em arco e miolo a 40%. **Desabilitado:** 45%.
+- **Timer:** Métrica `00:42`, com “Espaço para ~4 h 50 min” abaixo. No celular fica acima da linha de botões; nas telas largas, num cartão à esquerda dos botões.
+
+### 4.5 Miniatura “última gravação”
+- 56dp, raio 14, borda 2dp branca, ícone `play_arrow`. Só aparece depois que existe uma gravação.
+- Abre o vídeo na Galeria (intent `ACTION_VIEW`).
+
+### 4.6 Predefinição de qualidade (card de rádio)
+- Grade `40dp ícone | texto | 24dp rádio`, altura mín. 64dp, raio 16.
+- Linha 1: nome (Item). Linha 2: `resolução · fps · finalidade` (Legenda).
+- Selecionado: gradiente de seleção + borda violeta + ícone e rádio em menta.
+- Se o modo atual não corresponde a nenhuma predefinição, aparece abaixo a linha “Personalizado: {modo}”.
+
+| Predefinição | Modo |
+|---|---|
+| Menor atraso | 1280×720 · 60 fps |
+| Equilibrado | 1920×1080 · 30 fps |
+| Melhor qualidade | 1920×1080 · 60 fps |
+
+> Os modos são sugestões. Na implementação, escolha o melhor modo **que a placa anuncia**: maior fps para “Menor atraso”, maior resolução com ≥ 30 fps para “Equilibrado”, e maior resolução com maior fps para “Melhor qualidade”. Se a placa não oferecer um modo adequado, esconda a predefinição.
+
+### 4.7 Chip de opção (Avançado)
+- Altura mín. 48dp, raio 12, `surface2` + borda.
+- Rótulo (14 Bold) + sufixo opcional em Legenda: “sem compressão” ou “não suportado”.
+- Resoluções em **grade de 2 colunas**. As taxas de quadros ficam numa linha que quebra (chip mín. 84dp).
+- Estados: normal · pressionado (`surfacePressed`) · foco · selecionado · desabilitado (“não suportado” ou durante gravação) · **carregando** (“Aplicando…” com spinner, ≤ 2 s).
+
+### 4.8 Controle de tamanho da imagem
+- Grade de 4 colunas: Ajustar · Preencher · Esticar · 1:1. Cada botão tem um desenho de 40×28dp mostrando o resultado (moldura + retângulo em gradiente).
+- Abaixo do controle, uma frase descreve a opção escolhida (ver Textos).
+
+### 4.9 Som: chave, volume e medidor
+- **Chave:** trilho 52×32 (ligado = gradiente de sinal, polegar branco; desligado = `#3A3748`, polegar `textSecondary`), dentro de um alvo de 64×48dp.
+- **Volume:** trilho 4dp, preenchimento em gradiente, polegar branco de 20dp, área de toque de 48dp, % à direita.
+- **Medidor:** barra de 6dp com preenchimento em gradiente proporcional ao nível. O mesmo nível aparece no pill (3 barras).
+- Durante a gravação a chave fica desabilitada. O volume continua livre.
+
+### 4.10 Painel / folha de ajustes
+- **< 600dp:** folha que sobe de baixo, até 72% da altura, com alça e scrim preto 45%. Fecha com ✕, com toque fora ou com Voltar. Os botões inferiores somem enquanto ela está aberta.
+- **≥ 600dp:** painel lateral direito de 360dp, altura total, rolável. O pill, os avisos e os botões se deslocam para a esquerda. Tocar no vídeo fecha o painel.
+- **Ordem:** Cabeçalho → [aviso de gravação] → QUALIDADE (predefinições + Avançado) → TAMANHO DA IMAGEM → SOM → GRAVAÇÕES → rodapé (versão + licenças).
+- **Foco:** ao abrir, vai para o 1º controle habilitado. Ao fechar, volta para o botão Ajustes (ou o bloco Ajustes, na TV).
+
+### 4.11 Estado vazio
+- Anel em gradiente de 104–112dp com ícone central. O anel fica **parado** em “Conecte” e em “Permita” e **gira** em “Conectando…”.
+- Título (20 Bold) + texto (14 Medium) + **linha de encaixe** com 4 peças: Console ou PC › Placa de captura › Adaptador OTG › Este celular/tablet.
+  - A peça conectada fica com borda sólida e ícone menta. A peça pendente tem borda tracejada e ícone em `textSecondary`.
+  - Na TV, a 3ª peça vira “Cabo USB” (TV box não precisa de OTG) e a 4ª vira “Esta TV”.
+
+| Estado | Peças acesas |
+|---|---|
+| Sem placa | Console, Aparelho |
+| Aguardando permissão | Console, Placa, OTG |
+| Conectando | Todas |
+
+### 4.12 Diálogo de licenças
+- Modal centralizado com largura máx. 400dp, raio 24 e scrim preto 70%.
+- Lista rolável: nome (14 Medium) + licença (mono 11).
+- Fecha com ✕, “Fechar” ou Voltar.
+
+### 4.13 Barra de controles da TV
+- Barra centralizada no rodapé, `surface` 92% + blur, raio 24, com 5 blocos: **Gravar · Qualidade · Tela · Som · Ajustes**.
+- Cada bloco tem ícone (24) + rótulo MAIÚSCULO (10) + **valor atual** (14 Bold), como “Menor atraso”, “Ajustar”, “70%” ou o timer `00:42`.
+- ← → navega entre os blocos; OK em Gravar grava ou para; OK nos demais abre o painel; Voltar fecha.
+- A barra fica oculta enquanto o painel está aberto. O painel usa o mesmo conteúdo dos tablets, na escala 1,25×.
+
+---
+
+## 5. Layouts por formato
+
+| Formato | Tamanho (dp) | Controles | Ajustes |
+|---|---|---|---|
+| Celular em pé | 360×800 | Rodapé: Ajustes (esq.) · Gravar (centro) · Última gravação (dir.) | Folha inferior |
+| Celular deitado | 800×360 | Canto inferior direito: [timer] · [última] · Ajustes · Gravar | Painel lateral 360 |
+| Tablet | 1280×800 | Igual ao deitado | Painel lateral 360 |
+| TV | 960×540 (1080p) | Barra de blocos centralizada, escala 1,25× | Painel lateral 360 (×1,25) |
+
+Estados entregues em cada formato: **vazio · conectando · assistindo · controles ocultos · ajustes · gravando · erro** (+ extras: avançado, gravação salva, avisos, permissão USB, licenças, ajustes durante gravação).
+
+---
+
+## 6. Fluxos
+
+1. **Primeira vez:** placa ligada → “Abrir Screen Mirror?” (sistema) → **Boas-vindas** → **Por que pedimos** → Câmera → USB → Microfone (sistema) → Conectando… → Ao vivo. Da segunda vez em diante, o app abre direto em “Conectando…”.
+2. **Trocar qualidade:** toque no vídeo → Ajustes → predefinição (ou Avançado → chip) → chip “Aplicando…” → vídeo reinicia em ≤ 2 s. Se a placa recusar, o app volta ao modo anterior e mostra o aviso.
+3. **Gravar:** toque → Gravar → ponto vermelho pulsando + timer + tempo restante → Parar → aviso “Gravação salva…” com **Abrir** → a miniatura da última gravação passa a aparecer.
+4. **Desconectar:** finaliza e salva a gravação em andamento → estado vazio.
+5. **Erro:** aviso em linguagem simples + linha técnica → o usuário tira print e manda ao suporte.
+
+---
+
+## 7. Textos finais (pt-BR)
+
+Diretrizes: frases curtas, voz ativa, dizer o que fazer a seguir. Termos técnicos só na linha mono. Os layouts deixam ~30% de folga para tradução.
+
+### 7.1 Onboarding
+| Item | Texto |
+|---|---|
+| Tela 1 · sobretítulo | MONITOR HDMI PORTÁTIL |
+| Tela 1 · título | Use este aparelho como tela |
+| Tela 1 · texto | Ligue um console, notebook, câmera ou Raspberry Pi na placa de captura e veja a imagem aqui, com som e em tela cheia. |
+| Tela 2 · sobretítulo | ANTES DE COMEÇAR |
+| Tela 2 · título | O Android vai pedir 3 permissões |
+| Tela 2 · texto | Nada sai do aparelho: sem login, sem internet, sem anúncios. |
+| Câmera · Obrigatória | O Android trata a placa de captura como uma câmera. A câmera do aparelho não é usada. |
+| Acesso USB · Obrigatória | Para ler a imagem que chega da placa. |
+| Microfone · Opcional | Para tocar o som da placa. Sem ele, só o som fica de fora. |
+| Botão | Continuar |
+
+### 7.2 Estado vazio (§4.1)
+| Estado | Título | Texto |
+|---|---|---|
+| Sem placa | Conecte a placa de captura | Ligue o cabo HDMI na placa e a placa neste aparelho com o adaptador USB-OTG. |
+| Aguardando permissão | Permita o acesso à placa | Toque em “OK” no aviso do Android para mostrar a imagem. |
+| Conectando | Conectando… | Combinando resolução e taxa de quadros com a placa. |
+
+Linha de encaixe: Console ou PC › Placa de captura › Adaptador OTG › Este celular · na TV: Cabo USB · Esta TV.
+
+### 7.3 Ajustes (§4.3)
+| Item | Texto |
+|---|---|
+| Cabeçalho | Ajustes |
+| Aviso durante gravação | Pare a gravação para alterar qualidade ou ligar e desligar o som. |
+| Seção | QUALIDADE |
+| Predefinições | Menor atraso — `1280×720 · 60 fps · ideal para jogos` · Equilibrado — `1920×1080 · 30 fps · uso geral` · Melhor qualidade — `1920×1080 · 60 fps · mais nítido` |
+| Fora das predefinições | Personalizado: {modo} |
+| Avançado | Avançado / Escolher resolução e taxa de quadros |
+| Subseções | RESOLUÇÃO · TAXA DE QUADROS |
+| Sufixos de chip | · sem compressão · não suportado |
+| Seção | TAMANHO DA IMAGEM |
+| Ajustar | Imagem inteira, com faixas pretas se preciso. |
+| Preencher | Ocupa a tela toda; corta as bordas. |
+| Esticar | Ocupa a tela toda; distorce a imagem. |
+| 1:1 | Um pixel da placa = um pixel da tela. |
+| Seção | SOM |
+| Linha | Som da placa |
+| Seção | GRAVAÇÕES |
+| Pasta | Filmes/ScreenMirror · {n} GB livres · cerca de {h} h em 1080p · botão “Abrir” |
+| Rodapé | Screen Mirror {versão} · Licenças de código aberto |
+| Diálogo | Licenças de código aberto · botão “Fechar” |
+
+### 7.4 Estados do som
+| Situação | Texto | Cor do ponto |
+|---|---|---|
+| Iniciando | Conectando ao som da placa… | neutro |
+| Com som | Recebendo áudio de {placa} (+ medidor) | menta |
+| Silencioso | Conectado a {placa}, mas nenhum som está chegando | amarelo |
+| Sem permissão | Sem permissão de microfone. O vídeo continua normal. | amarelo |
+| Placa sem áudio | Esta placa não envia som | neutro |
+| Falha | Não foi possível iniciar o som (+ linha técnica) | vermelho |
+| Desligado pelo usuário | Desligado. O vídeo continua normal. | — |
+
+### 7.5 Avisos (§4.4)
+| Aviso | Mensagem | Detalhe / ação | Cor | Duração |
+|---|---|---|---|---|
+| Gravação salva | Gravação salva em Filmes/ScreenMirror | Ação: **Abrir** | verde | 4 s |
+| Gravação falhou | Não foi possível gravar nesta resolução | linha técnica | vermelho | até tocar |
+| Pouco espaço | Pouco espaço livre. A gravação precisa de pelo menos 500 MB. | — | amarelo | 4 s |
+| Sinal perdido | Sinal perdido. Confira o cabo HDMI. | linha técnica | amarelo | 4 s |
+| Formato não suportado | A placa usa um formato de vídeo que ainda não é suportado | linha técnica | amarelo | 4 s |
+| Falha ao abrir | Não foi possível abrir a placa. Desconecte e conecte de novo. | linha técnica | vermelho | até tocar |
+| Modo recusado | A placa recusou essa resolução. Voltamos para a anterior. | `pedido 1920×1080 · 60 fps` | amarelo | 4 s |
+| Permissão negada | Permissão negada. Desconecte e conecte a placa para tentar de novo. | — | amarelo | 4 s |
+| fps ajustado | A placa não aceitou essa taxa de quadros | `pedido 60 fps · placa aplicou 30 fps` | amarelo | 4 s |
+
+### 7.6 Rótulos de acessibilidade (contentDescription)
+Ajustes · Fechar ajustes · Gravar · Parar gravação · Abrir última gravação · Som da placa · Volume · Dispensar · Fechar · Saúde do sinal · Nível do som.
+
+---
+
+## 8. Marca
+
+- **Ícone:** o mesmo conceito (monitor + pulso de sinal), refinado. O contorno do monitor fica mais grosso, em gradiente de sinal, com **5 barras simétricas** (curtas › médias › alta › médias › curtas) e base em gradiente, sobre preto.
+  - Ícone adaptativo 108dp, com tudo dentro da área segura de 66dp. Testado em máscara circular e em 48px.
+- **Banner TV (320×180dp):** ícone à esquerda; “Screen / **Mirror**” (Bold, “Mirror” em gradiente) e “MONITOR HDMI PORTÁTIL” (Rótulo) à direita; fundo preto com brilho violeta suave.
+- **Pendente:** exportar o ícone e o banner como SVG/vetor final. A versão do canvas é construída com formas simples, só como referência.
+
+---
+
+## 9. Mapeamento para Compose / Material 3
+
+| Design | Compose |
+|---|---|
+| Cores | `darkColorScheme(background = bg, surface = surface, surfaceVariant = surface2, primary = violetStrong, onPrimary = Color.White, secondary = mint, error = red, onSurface = text, onSurfaceVariant = textSecondary, outline = border)` + `ExtendedColors` para `violet`, `violetText`, `yellow` e `gradientSignal` |
+| Tipografia | `Typography(displaySmall = Display, titleLarge = Título, titleSmall = Item, bodyMedium = Corpo, labelMedium = Rótulo, bodySmall = Legenda)` + estilo `Technical` (mono) |
+| Formas | `Shapes(extraSmall = 6.dp, small = 12.dp, medium = 16.dp, extraLarge = 24.dp)` |
+| Foco | `Modifier.onFocusChanged` + `border(3.dp, text)` sobre `border(3.dp, Color.Black)` (dois contornos); na TV, + `graphicsLayer { scaleX = scaleY = 1.04f }` |
+| Blur | `Modifier.graphicsLayer { renderEffect = BlurEffect(…) }` com `if (SDK_INT >= 31)`; senão, alpha 0.96 |
+| Folha / painel | `ModalBottomSheet` (< 600dp) · `Box` animado com `slideInHorizontally` (≥ 600dp), escolhido por `WindowSizeClass` |
+| Auto-ocultar | `LaunchedEffect(lastInteraction) { delay(4_000); visible = false }`; reinicia em qualquer toque ou tecla |
+| Chips | `FilterChip` customizado (altura mín. 48dp) ou `Surface(onClick)` com `selected` |
+| Chave | `Switch` com `SwitchDefaults.colors` + trilho em gradiente via `drawBehind` |
+
+---
+
+## 10. Critérios de aceite (checklist para QA)
+
+- [ ] Todo texto tem contraste ≥ 4,5:1, inclusive sobre vídeo claro.
+- [ ] Todo alvo de toque tem ≥ 48dp.
+- [ ] Todo controle é alcançável só com setas + OK + Voltar e mostra o anel de foco.
+- [ ] Abrir os ajustes leva o foco ao 1º controle habilitado; fechar devolve o foco para Ajustes.
+- [ ] Os controles somem em 4 s sem interação; qualquer toque ou tecla os traz de volta.
+- [ ] Durante a gravação, as predefinições, os chips de resolução/fps e a chave de som ficam desabilitados, com o aviso amarelo no topo do painel.
+- [ ] Avisos de erro só saem com toque em ✕; os outros saem em 4 s.
+- [ ] Desconectar a placa durante a gravação salva o arquivo.
+- [ ] Nenhum termo técnico (MJPEG, YUY2, UVC…) aparece fora da linha mono.
+- [ ] Os layouts aguentam textos 30% maiores sem quebrar.
+- [ ] Sem blur no Android < 12, as superfícies ficam a 96% de opacidade.
+
+---
+
+## 11. Notas de implementação (decisões do PO, ciclo 5)
+
+- **Fonte da verdade no código:** [ui/Theme.kt](../app/src/main/java/io/screenmirror/ui/Theme.kt). Nenhuma cor ou dp literal fora dele.
+- **Blur:** Compose não tem *backdrop blur* (o `RenderEffect` desfoca o próprio conteúdo, não o vídeo atrás). Todas as superfícies usam opacidade sólida (90% overlay, 96% painel), que é o fallback previsto em §3.1. Revisitar só se o Compose ganhar backdrop blur estável.
+- **Linha técnica:** usa `FontFamily.Monospace` do sistema em vez de JetBrains Mono, o que evita uma dependência nova. A aparência é equivalente.
+- **Ícones:** usar os de `material-icons-core` quando existirem. Os que faltam (`tune`, `volume_off`…) viram `ImageVector` próprio em `ui/Icons.kt`; não adicionar `material-icons-extended`, que pesa vários MB.
+- **Chips de resolução:** suportadas da maior para a menor, depois as "não suportado". Se a mesma resolução existe em MJPEG e YUY2, o MJPEG vem primeiro com o rótulo puro e o YUY2 vem com o sufixo "sem compressão". Os nomes MJPEG e YUY2 aparecem só na linha técnica.
+- **"Gravações › Abrir"** abre a última gravação. Sem nenhuma gravação, o botão some, porque o Android não tem um *intent* confiável para abrir uma pasta.
+- **Predefinições** são calculadas a partir dos modos que a placa anuncia (§4.6), por uma função pura em `domain/` com teste.
+- **Marca (§8):** ícone e banner seguem os atuais até chegar o vetor final.
