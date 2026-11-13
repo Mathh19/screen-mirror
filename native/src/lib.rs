@@ -2,6 +2,7 @@
 //! The stream thread keeps only the newest complete frame (lowest latency);
 //! Kotlin pulls it with `nextFrame`.
 
+pub mod audio;
 pub mod frame;
 #[cfg(unix)]
 mod usbfs;
@@ -66,7 +67,7 @@ mod bridge {
             && (0x81..=0x8F).contains(&endpoint) // IN endpoints only
             && (1..=limit).contains(&packet_size)
             && (1..=MAX_FRAME_BYTES as jint).contains(&max_frame);
-        ok.then_some(usbfs::Config { endpoint: endpoint as u8, iso, packet_size })
+        ok.then_some(usbfs::Config { endpoint: endpoint as u8, iso, packet_size, packets_per_urb: usbfs::ISO_PACKETS_PER_URB })
     }
 
     #[no_mangle]
@@ -165,6 +166,115 @@ mod bridge {
         let Some((shared, handle)) = lock(&STREAM).take() else { return };
         shared.stop.store(true, Ordering::Relaxed);
         let _ = handle.join();
+    }
+
+    // ---- Audio: USB Audio Class capture straight from the card -----------------------------------
+    // Separate state from video; Kotlin opens a second UsbDeviceConnection for audio so each
+    // stream reaps only its own URBs (usbfs completions are per file descriptor).
+
+    use crate::audio::{PcmRing, RING_MAX};
+
+    /// 8 × 1 ms packets per URB keeps capture latency around 8–16 ms.
+    const AUDIO_PACKETS_PER_URB: usize = 8;
+
+    struct AudioShared {
+        ring: Mutex<(PcmRing, bool)>, // (samples, stream finished)
+        cv: Condvar,
+        stop: AtomicBool,
+    }
+
+    static AUDIO: Mutex<Option<(Arc<AudioShared>, JoinHandle<()>)>> = Mutex::new(None);
+    static AUDIO_ERROR: Mutex<Option<String>> = Mutex::new(None);
+
+    #[no_mangle]
+    pub extern "system" fn Java_io_screenmirror_usb_UvcNative_startAudio(
+        _env: JNIEnv,
+        _class: JClass,
+        fd: jint,
+        endpoint: jint,
+        packet_size: jint,
+    ) -> jboolean {
+        let mut current = lock(&AUDIO);
+        if current.is_some() {
+            return JNI_FALSE;
+        }
+        *lock(&AUDIO_ERROR) = None;
+        let Some(mut cfg) = validate(fd, endpoint, packet_size, true, MAX_FRAME_BYTES as jint) else {
+            *lock(&AUDIO_ERROR) = Some(format!("invalid audio arguments (endpoint {endpoint:#x}, packet {packet_size})"));
+            return JNI_FALSE;
+        };
+        cfg.packets_per_urb = AUDIO_PACKETS_PER_URB;
+        let shared = Arc::new(AudioShared {
+            ring: Mutex::new((PcmRing::new(RING_MAX), false)),
+            cv: Condvar::new(),
+            stop: AtomicBool::new(false),
+        });
+        let worker = shared.clone();
+        let spawned = std::thread::Builder::new().name("uac-stream".into()).spawn(move || {
+            let result = usbfs::stream(fd, cfg, &worker.stop, |packet| {
+                lock(&worker.ring).0.push(packet);
+                worker.cv.notify_one();
+            });
+            if let Err(e) = result {
+                log_error(&format!("audio stream ended: {e}"));
+                *lock(&AUDIO_ERROR) = Some(e.to_string());
+            }
+            lock(&worker.ring).1 = true;
+            worker.cv.notify_all();
+        });
+        match spawned {
+            Ok(handle) => {
+                *current = Some((shared, handle));
+                JNI_TRUE
+            }
+            Err(_) => JNI_FALSE,
+        }
+    }
+
+    /// Copies whole PCM frames into `buf`: >0 bytes · 0 timeout · -1 stopped/error.
+    #[no_mangle]
+    pub extern "system" fn Java_io_screenmirror_usb_UvcNative_readAudio(
+        env: JNIEnv,
+        _class: JClass,
+        buf: JByteArray,
+        timeout_ms: jint,
+    ) -> jint {
+        let Some(shared) = lock(&AUDIO).as_ref().map(|(s, _)| s.clone()) else { return -1 };
+        let timeout = Duration::from_millis(timeout_ms.clamp(0, 5_000) as u64);
+        let guard = lock(&shared.ring);
+        let (mut guard, _) = shared
+            .cv
+            .wait_timeout_while(guard, timeout, |(ring, done)| ring.is_empty() && !*done)
+            .unwrap_or_else(|e| e.into_inner());
+        if guard.0.is_empty() {
+            return if guard.1 { -1 } else { 0 };
+        }
+        let capacity = env.get_array_length(&buf).unwrap_or(0).max(0) as usize;
+        let mut tmp = vec![0u8; capacity.min(guard.0.len())];
+        let n = guard.0.pop_into(&mut tmp);
+        drop(guard);
+        // SAFETY: u8 and i8 (jbyte) have identical size and alignment.
+        let bytes = unsafe { std::slice::from_raw_parts(tmp.as_ptr().cast::<i8>(), n) };
+        match env.set_byte_array_region(&buf, 0, bytes) {
+            Ok(()) => n as jint,
+            Err(_) => -1,
+        }
+    }
+
+    /// Idempotent; blocks until every audio URB is released.
+    #[no_mangle]
+    pub extern "system" fn Java_io_screenmirror_usb_UvcNative_stopAudio(_env: JNIEnv, _class: JClass) {
+        let Some((shared, handle)) = lock(&AUDIO).take() else { return };
+        shared.stop.store(true, Ordering::Relaxed);
+        let _ = handle.join();
+    }
+
+    #[no_mangle]
+    pub extern "system" fn Java_io_screenmirror_usb_UvcNative_lastAudioError(env: JNIEnv, _class: JClass) -> jstring {
+        match lock(&AUDIO_ERROR).clone() {
+            Some(msg) => env.new_string(msg).map(|s| s.into_raw()).unwrap_or(std::ptr::null_mut()),
+            None => std::ptr::null_mut(),
+        }
     }
 
     #[cfg(test)]

@@ -21,6 +21,7 @@ import io.screenmirror.media.AudioMonitor
 import io.screenmirror.media.FrameRenderer
 import io.screenmirror.media.Recorder
 import io.screenmirror.media.VideoPipeline
+import io.screenmirror.usb.UsbAudioInput
 import io.screenmirror.usb.UvcCamera
 import io.screenmirror.usb.UvcNative
 import java.util.concurrent.Executors
@@ -128,6 +129,8 @@ class MonitorController(private val context: Context, background: Int, private v
         }
         camera = cam
         deviceName = device.deviceName
+        // Phones that don't expose the card as an audio input get it straight from USB (UAC1).
+        audio.usbFallback = { UsbAudioInput.open(usbManager, device) }
         val modes = cam.info.modes
         val (mode, fps) = pickMode(modes, settings) ?: run {
             ui { it.copy(connection = Connection.NO_DEVICE, modes = modes, notice = Notice.NO_SUPPORTED_FORMAT) }
@@ -277,6 +280,7 @@ class MonitorController(private val context: Context, background: Int, private v
     private fun disconnect(notice: Notice?) {
         stopRecording() // RN-07: always finalize the file first
         audio.stop()
+        audio.usbFallback = null
         pipeline.stop()
         camera?.stop()
         camera?.close()

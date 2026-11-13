@@ -32,7 +32,7 @@ Usar qualquer aparelho Android com tela como **monitor HDMI portátil**: console
 | RN-03 | Se a última configuração salva não existir na placa conectada, usar a **maior resolução MJPEG** com o **maior fps** disponível. |
 | RN-04 | Trocar resolução/fps **durante gravação** não é permitido: controles ficam desabilitados com dica "pare a gravação". |
 | RN-05 | Gravação usa a resolução e fps **da fonte** (não a da tela do aparelho); H.264 + AAC 48 kHz. |
-| RN-06 | Áudio desligado ⇒ gravação sem trilha de áudio. Sem permissão de microfone ⇒ áudio indisponível, vídeo segue funcionando. |
+| RN-06 | Áudio desligado ⇒ gravação sem trilha de áudio. O áudio da placa sai no aparelho mesmo sem a permissão de microfone (leitura USB direta, ADR-006); falhando tudo, o vídeo segue funcionando. |
 | RN-07 | Desconectar a placa durante gravação ⇒ finalizar e **salvar** o arquivo (nunca perder o que já foi gravado). |
 | RN-08 | Pouco espaço (< 500 MB livres) ⇒ não iniciar gravação e avisar. |
 | RN-09 | Nenhum dado sai do aparelho: sem internet, sem analytics, sem conta. |

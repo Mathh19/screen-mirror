@@ -63,6 +63,8 @@ pub struct Config {
     pub iso: bool,
     /// Iso: bytes per packet (wMaxPacketSize × mult). Bulk: dwMaxPayloadTransferSize.
     pub packet_size: usize,
+    /// Iso packets per URB (1..=ISO_PACKETS_PER_URB): fewer = lower latency (audio), more = fewer syscalls (video).
+    pub packets_per_urb: usize,
 }
 
 struct Transfer {
@@ -80,7 +82,7 @@ struct Pool {
 impl Pool {
     fn new(fd: RawFd, cfg: Config) -> Self {
         let (count, len) = if cfg.iso {
-            (ISO_URBS, cfg.packet_size * ISO_PACKETS_PER_URB)
+            (ISO_URBS, cfg.packet_size * cfg.packets_per_urb)
         } else {
             (BULK_URBS, cfg.packet_size)
         };
@@ -100,7 +102,7 @@ impl Pool {
     fn submit(&mut self, i: usize) -> io::Result<()> {
         let cfg = self.cfg;
         let t = &mut self.transfers[i];
-        let packets = if cfg.iso { ISO_PACKETS_PER_URB } else { 0 };
+        let packets = if cfg.iso { cfg.packets_per_urb } else { 0 };
         t.urb.hdr = UrbHeader {
             typ: if cfg.iso { URB_TYPE_ISO } else { URB_TYPE_BULK },
             endpoint: cfg.endpoint,
@@ -151,7 +153,7 @@ impl Pool {
         let t = &self.transfers[i];
         if self.cfg.iso {
             let ps = self.cfg.packet_size;
-            for (n, d) in t.urb.iso.iter().enumerate() {
+            for (n, d) in t.urb.iso.iter().take(self.cfg.packets_per_urb).enumerate() {
                 let len = (d.actual_length as usize).min(ps);
                 if d.status == 0 && len > 0 {
                     f(&t.buf[n * ps..n * ps + len]);

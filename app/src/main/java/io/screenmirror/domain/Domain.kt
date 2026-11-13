@@ -81,3 +81,10 @@ fun scaleBounds(mode: ScaleMode, srcW: Int, srcH: Int, dstW: Int, dstH: Int): Bo
     val top = (dstH - h) / 2
     return Bounds(left, top, left + w, top + h)
 }
+
+/** A blocking source of 48 kHz stereo 16-bit PCM. read(): >0 bytes · 0 nothing yet · <0 ended. */
+interface PcmSource {
+    val name: String
+    fun read(buf: ByteArray): Int
+    fun close()
+}

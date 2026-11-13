@@ -12,10 +12,12 @@ import android.media.AudioRecord
 import android.media.AudioTrack
 import android.media.MediaRecorder
 import android.os.SystemClock
+import io.screenmirror.domain.PcmSource
 
 /**
- * Plays the capture card's audio on the device (RF-05, ADR-002): the kernel already exposes the
- * card's UAC interface as a USB input device, so this is AudioRecord → AudioTrack.
+ * Plays the capture card's audio on the device (RF-05).
+ * Source order (ADR-002/ADR-006): the Android USB audio input when the system exposes it (needs RECORD_AUDIO);
+ * otherwise [usbFallback], which reads UAC1 straight from the card — many phones never expose capture cards.
  */
 class AudioMonitor(private val context: Context) {
     enum class Result { STARTED, NO_PERMISSION, NO_DEVICE, FAILED }
@@ -26,6 +28,9 @@ class AudioMonitor(private val context: Context) {
     /** Peak level 0..1 of the incoming audio, ~4×/s while running (diagnostics + UI meter). */
     @Volatile var onLevel: ((Float) -> Unit)? = null
 
+    /** Opens the card's audio directly over USB; throws with a reportable reason. Set while a card is connected. */
+    @Volatile var usbFallback: (() -> PcmSource)? = null
+
     @Volatile var volume = 1f
         set(value) { field = value.coerceIn(0f, 1f); track?.setVolume(field) }
 
@@ -33,12 +38,12 @@ class AudioMonitor(private val context: Context) {
     @Volatile var lastError: String? = null
         private set
 
-    /** Name of the USB input in use (e.g. "USB Video"), for the UI. */
+    /** Name of the input in use, for the UI. */
     @Volatile var inputName: String? = null
         private set
 
     private val audioManager = context.getSystemService(AudioManager::class.java)
-    private var record: AudioRecord? = null
+    private var source: PcmSource? = null
     private var track: AudioTrack? = null
     private var thread: Thread? = null
     @Volatile private var running = false
@@ -50,42 +55,53 @@ class AudioMonitor(private val context: Context) {
 
     fun start(): Result {
         if (running) return Result.STARTED
-        stop() // BUG-04: release a record/track left behind by a loop that died on error
+        stop() // BUG-04: release objects left behind by a loop that died on error
         lastError = null
-        if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-            return Result.NO_PERMISSION
+        val granted = context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+        val systemInput = if (granted) usbInput() else null
+        val src: PcmSource = when {
+            systemInput != null -> openSystem(systemInput) ?: return Result.FAILED
+            else -> {
+                val fallback = usbFallback ?: return if (granted) Result.NO_DEVICE else Result.NO_PERMISSION
+                try { fallback() } catch (e: Exception) { return fail("USB direto: ${e.message}") }
+            }
         }
-        val device = usbInput() ?: return Result.NO_DEVICE
-        inputName = device.productName?.toString()
-        val inMin = AudioRecord.getMinBufferSize(SAMPLE_RATE, AudioFormat.CHANNEL_IN_STEREO, AudioFormat.ENCODING_PCM_16BIT)
         val outMin = AudioTrack.getMinBufferSize(SAMPLE_RATE, AudioFormat.CHANNEL_OUT_STEREO, AudioFormat.ENCODING_PCM_16BIT)
-        if (inMin <= 0 || outMin <= 0) return fail("buffer size unsupported (in=$inMin out=$outMin)")
-        val r = openRecord(device, inMin) ?: return Result.FAILED
         val t = try {
             AudioTrack.Builder()
                 .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA)
                     .setContentType(AudioAttributes.CONTENT_TYPE_MOVIE).build())
                 .setAudioFormat(AudioFormat.Builder().setSampleRate(SAMPLE_RATE)
                     .setChannelMask(AudioFormat.CHANNEL_OUT_STEREO).setEncoding(AudioFormat.ENCODING_PCM_16BIT).build())
-                .setBufferSizeInBytes(outMin)
+                .setBufferSizeInBytes(maxOf(outMin, CHUNK_BYTES * 2))
                 .setPerformanceMode(AudioTrack.PERFORMANCE_MODE_LOW_LATENCY)
                 .setTransferMode(AudioTrack.MODE_STREAM).build()
-        } catch (e: Exception) { r.release(); return fail("AudioTrack: ${e.message}") }
-        if (t.state != AudioTrack.STATE_INITIALIZED) { r.release(); t.release(); return fail("AudioTrack not initialized") }
+        } catch (e: Exception) { src.close(); return fail("AudioTrack: ${e.message}") }
+        if (t.state != AudioTrack.STATE_INITIALIZED) { src.close(); t.release(); return fail("AudioTrack not initialized") }
         t.setVolume(volume)
-        record = r; track = t; running = true
-        r.startRecording(); t.play()
-        if (r.recordingState != AudioRecord.RECORDSTATE_RECORDING) { stop(); return fail("recording did not start (input busy?)") }
-        thread = Thread({ loop(r, t, inMin) }, "audio-monitor").apply { start() }
+        source = src; track = t; running = true; inputName = src.name
+        t.play()
+        thread = Thread({ loop(src, t) }, "audio-monitor").apply { start() }
         return Result.STARTED
     }
 
+    fun stop() {
+        running = false
+        thread?.join()
+        thread = null
+        source?.close()
+        track?.run { stop(); release() }
+        source = null; track = null
+    }
+
     /**
-     * Some HALs reject UNPROCESSED (or even MIC) for USB inputs, so try the sources from least to most processed.
+     * Some HALs reject UNPROCESSED (or even MIC) for USB inputs, so try sources from least to most processed.
      * The preferred device is set before startRecording so capture routes to the capture card.
      */
-    @SuppressLint("MissingPermission") // checked in start()
-    private fun openRecord(device: AudioDeviceInfo, inMin: Int): AudioRecord? {
+    @SuppressLint("MissingPermission") // only called when RECORD_AUDIO is granted
+    private fun openSystem(device: AudioDeviceInfo): PcmSource? {
+        val inMin = AudioRecord.getMinBufferSize(SAMPLE_RATE, AudioFormat.CHANNEL_IN_STEREO, AudioFormat.ENCODING_PCM_16BIT)
+        if (inMin <= 0) { fail("AudioRecord buffer size unsupported ($inMin)"); return null }
         val format = AudioFormat.Builder().setSampleRate(SAMPLE_RATE)
             .setChannelMask(AudioFormat.CHANNEL_IN_STEREO).setEncoding(AudioFormat.ENCODING_PCM_16BIT).build()
         val sources = buildList {
@@ -94,16 +110,26 @@ class AudioMonitor(private val context: Context) {
             add(MediaRecorder.AudioSource.DEFAULT)
         }
         val errors = mutableListOf<String>()
-        for (source in sources) {
+        for (audioSource in sources) {
             val r = try {
-                AudioRecord.Builder().setAudioSource(source).setAudioFormat(format).setBufferSizeInBytes(inMin * 2).build()
-            } catch (e: Exception) { errors += "src$source: ${e.message}"; continue }
-            if (r.state == AudioRecord.STATE_INITIALIZED && r.setPreferredDevice(device)) return r
-            errors += "src$source: state=${r.state}"
+                AudioRecord.Builder().setAudioSource(audioSource).setAudioFormat(format).setBufferSizeInBytes(inMin * 2).build()
+            } catch (e: Exception) { errors += "src$audioSource: ${e.message}"; continue }
+            if (r.state == AudioRecord.STATE_INITIALIZED && r.setPreferredDevice(device)) {
+                r.startRecording()
+                if (r.recordingState == AudioRecord.RECORDSTATE_RECORDING) return SystemSource(r, device.productName?.toString() ?: "USB")
+                errors += "src$audioSource: did not start"
+            } else {
+                errors += "src$audioSource: state=${r.state}"
+            }
             r.release()
         }
         fail("AudioRecord: ${errors.joinToString("; ")}")
         return null
+    }
+
+    private class SystemSource(private val record: AudioRecord, override val name: String) : PcmSource {
+        override fun read(buf: ByteArray) = record.read(buf, 0, buf.size)
+        override fun close() { record.stop(); record.release() }
     }
 
     private fun fail(reason: String): Result {
@@ -111,21 +137,12 @@ class AudioMonitor(private val context: Context) {
         return Result.FAILED
     }
 
-    fun stop() {
-        running = false
-        thread?.join()
-        thread = null
-        record?.run { stop(); release() }
-        track?.run { stop(); release() }
-        record = null; track = null
-    }
-
-    private fun loop(r: AudioRecord, t: AudioTrack, chunk: Int) {
-        val buf = ByteArray(chunk)
+    private fun loop(src: PcmSource, t: AudioTrack) {
+        val buf = ByteArray(CHUNK_BYTES)
         var peak = 0
         var windowStart = SystemClock.elapsedRealtime()
         while (running) {
-            val n = r.read(buf, 0, buf.size)
+            val n = src.read(buf)
             if (n <= 0) {
                 if (n < 0) { lastError = "read error $n"; running = false } // device removed or error
                 continue
@@ -146,6 +163,8 @@ class AudioMonitor(private val context: Context) {
         const val SAMPLE_RATE = 48_000
         const val CHANNELS = 2
         private const val LEVEL_WINDOW_MS = 250L
+        /** 20 ms of 48 kHz stereo 16-bit. */
+        private const val CHUNK_BYTES = SAMPLE_RATE / 50 * CHANNELS * 2
 
         /** Largest absolute sample in little-endian PCM16. */
         fun peak16(buf: ByteArray, len: Int): Int {

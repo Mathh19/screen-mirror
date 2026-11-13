@@ -25,6 +25,15 @@ O kernel do Android já expõe a interface de áudio (UAC) da placa como `AudioD
 `AudioRecord` (dispositivo preferido = placa) → `AudioTrack` low-latency. Zero código de UAC próprio.
 Só a interface de **vídeo** é reivindicada pelo app; a de áudio fica com o kernel.
 
+## ADR-006 — Áudio direto por USB (UAC1) como fallback
+Teste em aparelho real: o Android de muitos celulares **não expõe** a placa como entrada de áudio
+("a placa não expôs entrada de áudio"), então o caminho do ADR-002 sozinho deixa o app mudo.
+Fallback: `UsbAudioInput` abre uma **segunda** `UsbDeviceConnection` (completions do usbfs são por fd, assim áudio e
+vídeo nunca reapam URBs um do outro), reserva a interface AudioStreaming, escolhe o alt 48 kHz/16-bit estéreo e
+lê PCM isócrono pelo mesmo núcleo Rust (`startAudio`/`readAudio`, ring de 250 ms alinhado a quadros de 4 bytes).
+Quirk MS2109 (igual ao Linux): anuncia 96 kHz mono, envia 48 kHz estéreo. UAC2 ainda não suportado (`ponytail:`).
+Ordem: entrada do sistema (se existir e houver RECORD_AUDIO) → USB direto (não precisa de permissão de microfone).
+
 ## ADR-003 — Render e gravação via `Surface.lockHardwareCanvas`
 Quadro decodificado (Bitmap reutilizado) é desenhado pela GPU no `SurfaceView` (preview) e, gravando,
 na `Surface` de entrada do encoder H.264 (`MediaCodec`). Escala/recorte (RF-04) = retângulo de destino do `drawBitmap`.

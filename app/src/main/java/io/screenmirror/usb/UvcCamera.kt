@@ -21,6 +21,13 @@ object UvcNative {
     @JvmStatic external fun stop()
     /** Why the last stream ended or failed to start (null if none). */
     @JvmStatic external fun lastError(): String?
+
+    // Audio (UAC1) capture on a second connection — see UsbAudioInput.
+    @JvmStatic external fun startAudio(fd: Int, endpoint: Int, packetSize: Int): Boolean
+    /** >0 bytes (whole stereo frames) · 0 timeout · -1 stopped/error. */
+    @JvmStatic external fun readAudio(buf: ByteArray, timeoutMs: Int): Int
+    @JvmStatic external fun stopAudio()
+    @JvmStatic external fun lastAudioError(): String?
 }
 
 fun UsbDevice.isUvc(): Boolean =
