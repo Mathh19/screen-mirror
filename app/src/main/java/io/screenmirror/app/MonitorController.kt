@@ -188,13 +188,13 @@ class MonitorController(private val context: Context, background: Int, private v
     fun selectMode(mode: VideoMode, fps: Int = state.fps) {
         if (state.recording || !mode.supported) return // RN-04, RN-02
         val chosen = fps.takeIf { it in mode.fpsOptions } ?: mode.fpsOptions.first()
-        work { startStream(mode, chosen) }
+        work { switchTo(mode, chosen) }
     }
 
     fun selectFps(fps: Int) {
         val mode = state.mode ?: return
         if (state.recording || fps !in mode.fpsOptions) return // RN-04, RN-01
-        work { startStream(mode, fps) }
+        work { switchTo(mode, fps) }
     }
 
     fun setScale(scale: ScaleMode) {
@@ -230,6 +230,15 @@ class MonitorController(private val context: Context, background: Int, private v
 
     // ---- worker-thread internals ---------------------------------------------------------------
 
+    /**
+     * User-requested mode change. Re-checked here because `state.recording` lags the worker: a tap right after
+     * Gravar would otherwise restart the stream under the recorder (BUG-01, RN-04/05). Same mode = no-op (BUG-03).
+     */
+    private fun switchTo(mode: VideoMode, fps: Int) {
+        if (recorder != null || active == mode to fps) return
+        startStream(mode, fps)
+    }
+
     private fun startStream(mode: VideoMode, requested: Int, fallback: Pair<VideoMode, Int>? = active) {
         val cam = camera ?: return
         val fps = requested.takeIf { it in mode.fpsOptions } ?: mode.fpsOptions.firstOrNull() ?: return // RN-01
@@ -244,7 +253,8 @@ class MonitorController(private val context: Context, background: Int, private v
             val detail = listOfNotNull("pedido ${mode.label} · $fps fps", e.message ?: UvcNative.lastError()).joinToString(" · ")
             if (previous != null) {
                 startStream(previous.first, previous.second, fallback = null)
-                ui { it.withNotice(Notice.MODE_FAILED, detail) }
+                // BUG-02: if the fallback failed too it already disconnected with OPEN_FAILED.
+                if (active != null) ui { it.withNotice(Notice.MODE_FAILED, detail) }
             } else {
                 disconnect(Notice.OPEN_FAILED, detail) // nothing to fall back to: the card never streamed
             }
