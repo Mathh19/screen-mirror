@@ -42,6 +42,7 @@ legendas em MAIÚSCULAS violeta, números grandes em negrito, pill "● LIVE" ve
 - Espaçamento base 4dp: `xs 4 · sm 8 · md 12 · lg 16 · xl 24`.
 - Raio: cards `16dp`, chips `12dp`, botão gravar = círculo.
 - Alvo de toque mínimo **48dp**.
+- Medidor de áudio: `MeterHeight` 6dp; `SilenceLevel` 0.005 (pico abaixo disso = silêncio).
 - Overlay: aparece 200ms fade; some após **4 s** sem interação, mesmo com foco de D-pad num controle (não some com painel aberto); ao sumir, o foco vai para a raiz e qualquer tecla D-pad traz o overlay de volta.
 - Gravando: ponto `record` pulsando 1 s (`PulseMs`, alpha até `PulseMinAlpha` 0.25); timer atualiza a cada `TimerTickMs` 500ms.
 
@@ -49,7 +50,10 @@ legendas em MAIÚSCULAS violeta, números grandes em negrito, pill "● LIVE" ve
 | Componente | Descrição |
 |---|---|
 | `GlassCard` | `surface` + `surfaceStroke`, raio 16, padding lg |
-| `StatusPill` | topo: ● live/aguardando (pulsa `record` gravando) · `1920×1080 · 60 fps` · fps medido |
+| `StatusPill` | topo: ● live/aguardando (pulsa `record` gravando) · `1920×1080 · 60 fps` (fps **aplicado** pela placa; cai para o pedido se desconhecido) · fps medido (só ≥600dp) |
+| `NoticeCard` | `Pill` sob o `StatusPill`, ≥48dp, focável (anel `focus`), toque/OK dispensa. Ponto de cor = severidade (`live` sucesso, `warning` aviso, `record` erro) + mensagem `body`. Linha opcional de **detalhe técnico** em `caption` (motivo do driver/exceção, para relato de bug): largura máx. `SidePanelWidth` (360dp), detalhe em no máx. **2 linhas** com reticências — nunca empurra o card além de ~1/4 da tela em 4,7" retrato. `FPS_ADJUSTED` é informativo (some em 4 s), detalhe "pedido X fps · placa aplicou Y fps". Erros ficam até dispensar e mantêm o overlay visível. |
+| `AudioLevel` | só com áudio iniciado: `caption` "Recebendo áudio de {entrada}" ou, com pico < `SilenceLevel` (≈ -46 dBFS), "Conectado a {entrada} — sem som chegando"; abaixo, barra largura total, altura `MeterHeight` 6dp, trilho `surfaceStroke`, preenchimento `gradient` proporcional ao pico (0–1). Decorativa (o texto é o que o TalkBack lê). |
+| Status de áudio | sob "Som da placa": motivo em `caption` cor `warning` (sem permissão / sem entrada / falha) + detalhe técnico em `caption`; só quando o áudio está ligado e **não** iniciou. |
 | `OptionChip` | chip selecionável; ativo = gradiente; desabilitado = 38% opacidade + motivo |
 | `SegmentedScale` | Ajustar / Preencher / Esticar / 1:1 com ícone |
 | `RecordButton` | círculo 64dp, anel `record`; gravando vira quadrado + `Pill` ao lado com timer `metric` |
