@@ -32,13 +32,14 @@
   Corrigidos QA BUG-01..05 (permissão de microfone voltou a ser pedida quando o USB direto falha, fallback do AudioRecord,
   interface USB liberada, avisos órfãos), design (card de aviso limitado, erro mantém overlay) e SEC-01 (release em 2 jobs,
   build sem credencial). Pendente de aparelho: T-17/T-18 (áudio USB direto).
+- Ciclo 4 (v0.1.6): B-02 vídeo YUY2 ("sem compressão"), B-19 política de fonte de áudio testada. Revisão: QA BUG-01 (fallback
+  usava modo sem formato) corrigido, laço de vídeo não derruba mais o app, textos para leigos. Pendente de aparelho: T-19.
 
-## Em andamento (ciclo 4)
-- B-02 suporte a YUY2 — dev A
-- B-19 teste da ordem de fontes do AudioMonitor — dev B
+## Em andamento
+- Nada pela metade.
 
 ## Próximo passo
-0. **Instalar a v0.1.5 no celular** (docs/TESTE_NO_CELULAR.md) e executar o roteiro rápido + T-01..T-16 com a placa.
+0. **Instalar a v0.1.6 no celular** (docs/TESTE_NO_CELULAR.md) e executar o roteiro rápido + T-01..T-16 com a placa.
 1. ~~Build local~~ ✅ feito: instalar o NDK 27.2 e o rustup com cargo-ndk (README › Compilando) e rodar `cd native && cargo test` e `./gradlew :app:testDebugUnitTest`. Corrigir eventuais erros de compilação, que são o primeiro risco porque o código nunca foi compilado.
 2. `./gradlew :app:installDebug` em um aparelho com placa MS2109 e executar T-01..T-16 de docs/QA.md. O primeiro item a validar é T-01/T-02, permissão CAMERA + USB.
 3. Conferir visualmente o ícone no launcher (máscara redonda e squircle) e a fonte Satoshi carregada.
@@ -47,12 +48,13 @@
 | ID | Item | Dono |
 |---|---|---|
 | B-01 | Validar build e aparelho (próximo passo acima) | dev/qa |
-| B-02 | Suporte a YUY2 (conversão em Rust → Bitmap) — RN-02 | dev |
 | B-07 | Strings em `strings.xml` + inglês | dev |
 | B-09 | Gravação em background (foreground service) — RN-12 | PO decide |
 | B-10 | Captura de tela (foto) · iPadOS (v2) | PO |
 | B-18 | Tolerância de arredondamento no step de fps contínuo (só se uma placa real precisar) | dev |
-| B-19 | Teste unitário da ordem de fontes do AudioMonitor (extrair decisão pura de `start()`) | dev |
+| B-20 | Indicar que a lista de resoluções rola (degradê na borda) e mostrar o formato no StatusPill — só se houver reclamação | design |
+| B-21 | Nomear formatos não suportados (NV12, H.264) no detalhe: guardar fourcc em VideoMode | dev |
+| B-22 | Conversão YUY2 em Rust/GPU se 1080p sem compressão em fps alto for necessário (`ponytail:` em Yuy2.kt) | dev |
 | B-15 | Validar em TV/D-pad e TalkBack: foco volta ao esconder overlay, Back no painel, leitura do switch (T-15) | qa |
 | B-17 | Ciclo de upgrade de versões maiores (AGP 9, Gradle 9, Kotlin 2.4, Compose BOM 2026, jni 0.22, actions v5+): uma por vez, com build + teste em aparelho | dev |
 
