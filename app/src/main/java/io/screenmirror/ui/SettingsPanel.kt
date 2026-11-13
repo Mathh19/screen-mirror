@@ -68,6 +68,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import io.screenmirror.R
 import io.screenmirror.app.MonitorController
@@ -163,7 +164,7 @@ internal fun SettingsPanel(
             SoundRow(s.audioOn, enabled = !locked, onChange = c::setAudioOn)
             val (status, dot) = soundStatus(s.audioOn, s.audio, s.audioLevel, s.audioInput)
             StatusLine(status, dot)
-            if (s.audioOn && s.audio != AudioMonitor.Result.STARTED) s.audioError?.let { Text(it, style = Type.Technical) } // for bug reports
+            if (s.audioOn && s.audio != AudioMonitor.Result.STARTED) s.audioError?.let { Text(it, style = Type.Technical, maxLines = 2, overflow = TextOverflow.Ellipsis) } // for bug reports
             if (s.audioOn && s.audio == AudioMonitor.Result.STARTED) SoundMeter(s.audioLevel)
             VolumeRow(s.volume, enabled = s.audioOn, onChange = c::setVolume)
 
@@ -363,7 +364,8 @@ internal fun soundStatus(on: Boolean, result: AudioMonitor.Result?, level: Float
 @Composable
 private fun StatusLine(text: String, dot: Color?) = Row(horizontalArrangement = Arrangement.spacedBy(Tokens.Sm), verticalAlignment = Alignment.CenterVertically) {
     dot?.let { Box(Modifier.size(Tokens.NoticeDot).clip(CircleShape).background(it)) }
-    Text(text, style = Type.Caption)
+    // 2 lines, not 1: the longest fixed messages already wrap on a 360dp phone; the name is capped at the source.
+    Text(text, style = Type.Caption, maxLines = 2, overflow = TextOverflow.Ellipsis)
 }
 
 /** One toggleable row: TalkBack reads "Som da placa, chave" once; the switch is drawn only. */

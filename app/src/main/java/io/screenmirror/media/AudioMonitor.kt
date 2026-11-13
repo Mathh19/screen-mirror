@@ -37,13 +37,13 @@ class AudioMonitor(private val context: Context) {
     @Volatile var volume = 1f
         set(value) { field = value.coerceIn(0f, 1f); track?.setVolume(field) }
 
-    /** Why the last start() failed or the loop died; null when healthy. */
+    /** Why the last start() failed or the loop died; null when healthy. Sanitized: it embeds USB data (SEC-04). */
     @Volatile var lastError: String? = null
-        private set
+        private set(value) { field = value?.let { deviceText(it, MAX_ERROR_CHARS) } }
 
-    /** Name of the input in use, for the UI. */
+    /** Name of the input in use, for the UI. Sanitized: iProduct comes straight from the device (SEC-03). */
     @Volatile var inputName: String? = null
-        private set
+        private set(value) { field = value?.let { deviceText(it, MAX_NAME_CHARS) }?.takeIf { it.isNotEmpty() } }
 
     private val audioManager = context.getSystemService(AudioManager::class.java)
     private var source: PcmSource? = null
@@ -167,6 +167,22 @@ class AudioMonitor(private val context: Context) {
         private const val LEVEL_WINDOW_MS = 250L
         /** 20 ms of 48 kHz stereo 16-bit. */
         private const val CHUNK_BYTES = SAMPLE_RATE / 50 * CHANNELS * 2
+        private const val MAX_NAME_CHARS = 40
+        private const val MAX_ERROR_CHARS = 200
+        private val CONTROL = Regex("""\p{Cc}+""")
+        private val FORMAT = Regex("""\p{Cf}""")
+
+        /**
+         * Device-supplied text made safe to show (SEC-03/04): control chars become a space, format chars (bidi
+         * overrides, zero-width) are dropped, and anything over [max] chars is cut with "…".
+         */
+        fun deviceText(raw: String, max: Int): String {
+            val clean = raw.replace(CONTROL, " ").replace(FORMAT, "").trim()
+            if (clean.length <= max) return clean
+            var end = max - 1 // room for the ellipsis
+            if (clean[end - 1].isHighSurrogate()) end-- // never split a surrogate pair
+            return clean.substring(0, end).trimEnd() + "…"
+        }
 
         /** Outcome of [chooseSource]: [source] is set iff [result] is STARTED; [error] joins every failure reason. */
         class SourceChoice<T>(val source: T?, val result: Result, val error: String?)

@@ -128,6 +128,7 @@ class UsbAudioInput private constructor(
 
     companion object {
         private const val READ_TIMEOUT_MS = 200
+        private const val MAX_LISTED = 4 // SEC-04: the descriptor decides how many; keep the error line short
         private const val SET_CUR = 0x01
         private const val TYPE_ENDPOINT_OUT = 0x22 // host→device, class, endpoint
         private const val SAMPLING_FREQ_CONTROL = 0x01 shl 8
@@ -138,7 +139,7 @@ class UsbAudioInput private constructor(
             try {
                 val streams = UacDescriptors.parse(connection.rawDescriptors ?: ByteArray(0))
                 val plan = UacDescriptors.plan(streams, device.vendorId, device.productId)
-                    ?: throw IOException("sem stream de áudio 48 kHz/16-bit (encontrados: ${streams.map { "${it.channels}ch ${it.bits}bit ${it.rates}" }})")
+                    ?: throw IOException("sem stream de áudio 48 kHz/16-bit (encontrados: ${streams.take(MAX_LISTED).map { "${it.channels}ch ${it.bits}bit ${it.rates.take(MAX_LISTED)}" }})")
                 val s = plan.stream
                 val interfaces = (0 until device.interfaceCount).map(device::getInterface).filter { it.id == s.interfaceNumber }
                 val idle = interfaces.firstOrNull { it.alternateSetting == 0 } ?: throw IOException("interface de áudio ${s.interfaceNumber} sem alt 0")
