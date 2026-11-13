@@ -393,3 +393,12 @@ Ajustes · Fechar ajustes · Gravar · Parar gravação · Abrir última gravaç
 - **Sombras e brilhos (§3.4):** não implementados no DS-1. As superfícies a 90–96% já garantem o contraste; `Modifier.shadow` do Android não reproduz brilho colorido. Revisitar se o teste em aparelho pedir mais separação do vídeo.
 - **Última gravação (§4.5):** vale só durante a sessão do app; reabrir o app começa sem miniatura.
 - **Placa que falha no 1º modo** (sem modo anterior para voltar) mostra "Falha ao abrir" em vez de "Modo recusado", porque não há para onde voltar.
+- **Predefinições (DS-2):** Menor atraso = maior fps; entre modos empatados, o menor com ≥ 720p (abaixo disso a imagem fica mole demais), senão o maior. Equilibrado = maior resolução com ≥ 30 fps, no menor fps ≥ 30. Se duas caem no mesmo modo, aparece só uma: Melhor qualidade, depois Menor atraso, vencem Equilibrado (um "equilíbrio" igual a um extremo não é meio-termo). Ícones: raio · polegar · HD.
+- **"Aplicando…" (§4.7):** não implementado; o controller não expõe um estado de modo pendente. O pill mostra o modo novo quando ele entra. Revisitar se a troca passar de ~1 s no aparelho.
+- **Folha / painel (§9):** `Box` + `AnimatedVisibility` próprios em vez de `ModalBottomSheet`, para manter o fluxo de foco do D-pad na mesma árvore. A alça é só visual (sem arrastar para fechar).
+- **Foco ao abrir:** vai para a 1ª predefinição (ou "Avançado", durante a gravação), pulando o ✕, para um OK acidental não fechar o painel. Na TV, ao fechar, o foco volta ao bloco que abriu o painel (comportamento do DS-1).
+- **Gravações:** "{n} GB" em unidades SI (como o Android); "cerca de {h} h em 1080p" estimado a 1080p60, o modo comum mais pesado, para não prometer demais.
+- **Chips de resolução:** um formato não suportado só aparece se nenhum modo suportado tiver aquela resolução.
+- **Estado vazio:** a 4ª peça diz "Este tablet" quando a menor largura da tela é ≥ 600dp.
+- **Licenças:** o scrim de 70% é o *dim* da janela do diálogo; tocar na margem de 24dp em volta do cartão não fecha.
+- **Onboarding:** sem indicador de página; em telas ≥ 600dp, texto à esquerda e lista/botão à direita.
