@@ -6,6 +6,7 @@ import android.hardware.usb.UsbDeviceConnection
 import android.hardware.usb.UsbInterface
 import android.hardware.usb.UsbManager
 import io.screenmirror.domain.VideoMode
+import io.screenmirror.domain.fpsOf
 import io.screenmirror.domain.pickAltSetting
 import java.io.Closeable
 import java.io.IOException
@@ -34,8 +35,11 @@ class UvcCamera private constructor(
 
     private val claimed = mutableListOf<UsbInterface>()
 
-    /** Starts streaming [mode] at [fps]. Returns the frame buffer size the caller must allocate. */
-    fun start(mode: VideoMode, fps: Int): Int {
+    /** Result of [start]: buffer size to allocate and the fps the device actually applied. */
+    data class Started(val maxFrameBytes: Int, val appliedFps: Int)
+
+    /** Starts streaming [mode] at [fps]. Devices may apply a different rate than requested (see [Started]). */
+    fun start(mode: VideoMode, fps: Int): Started {
         stop()
         val commit = UvcProbe.negotiate(info.streamingInterface, mode.formatIndex, mode.frameIndex, mode.intervalFor(fps), ::control)
         val maxFrame = UvcProbe.frameBufferSize(commit.maxVideoFrameSize, mode)
@@ -50,7 +54,7 @@ class UvcCamera private constructor(
             selectAlt(0)
             throw IOException("native stream refused to start")
         }
-        return maxFrame
+        return Started(maxFrame, fpsOf(commit.frameInterval).takeIf { it > 0 } ?: fps)
     }
 
     /** Stops streaming and releases bandwidth. Safe to call repeatedly. */
@@ -106,7 +110,8 @@ class UvcCamera private constructor(
 
 /** UVC probe/commit negotiation (UVC 1.5 §4.3.1.1). Pure: the transport is injected for tests. */
 object UvcProbe {
-    data class Result(val maxVideoFrameSize: Int, val maxPayloadTransferSize: Int)
+    /** [frameInterval] is what the device actually committed (100 ns units; 0 if it did not say). */
+    data class Result(val maxVideoFrameSize: Int, val maxPayloadTransferSize: Int, val frameInterval: Int)
 
     fun interface Control {
         fun transfer(requestType: Int, request: Int, value: Int, index: Int, buf: ByteArray, len: Int): Int
@@ -135,7 +140,7 @@ object UvcProbe {
         if (c.transfer(TYPE_OUT, SET_CUR, VS_PROBE, intf, buf, len) != len) throw IOException("SET_CUR probe failed")
         if (c.transfer(TYPE_IN, GET_CUR, VS_PROBE, intf, buf, len) < MIN_LEN) throw IOException("probe readback failed")
         if (c.transfer(TYPE_OUT, SET_CUR, VS_COMMIT, intf, buf, len) != len) throw IOException("commit failed")
-        return Result(buf.u32(18), buf.u32(22))
+        return Result(buf.u32(18), buf.u32(22), buf.u32(4))
     }
 
     /** Device-reported size, falling back to descriptors / raw size, always capped (S-02). */

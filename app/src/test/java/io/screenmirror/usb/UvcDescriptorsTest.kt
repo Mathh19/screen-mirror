@@ -76,7 +76,7 @@ class UvcDescriptorsTest {
             }
             if (type == 0xA1) 34 else len
         }
-        assertEquals(UvcProbe.Result(16, 3072), result)
+        assertEquals(UvcProbe.Result(16, 3072, 0), result) // fake device leaves dwFrameInterval at 0
         assertArrayEquals(bytes(1, 0, 2, 3, *le32(333_333)), sent[0].copyOf(8))
         assertEquals(34, sent[0].size)
     }

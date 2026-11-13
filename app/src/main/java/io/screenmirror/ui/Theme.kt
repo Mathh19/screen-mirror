@@ -45,6 +45,9 @@ object Tokens {
     val FloatingButton = 56.dp
     val RecordButton = 64.dp
     val Illustration = 96.dp
+    val MeterHeight = 6.dp
+    /** Peak below this (≈ -46 dBFS) counts as silence in the audio meter. */
+    const val SilenceLevel = 0.005f
     val RingStroke = 3.dp
     const val GlowAlpha = 0.25f
     const val GlowWidthFactor = 4f

@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -51,6 +52,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.Role
@@ -181,7 +183,7 @@ private fun VideoSurface(renderer: FrameRenderer) = AndroidView(
 @Composable
 private fun StatusPill(s: UiState, compact: Boolean) = Pill {
     PulsingDot(if (s.recording) Tokens.Record else Tokens.Live, pulsing = s.recording)
-    Text("${s.mode?.label ?: ""} · ${s.fps} fps", style = Type.Body)
+    Text("${s.mode?.label ?: ""} · ${if (s.appliedFps > 0) s.appliedFps else s.fps} fps", style = Type.Body)
     if (!compact) Text("${s.measuredFps} fps reais", style = Type.Caption)
 }
 
@@ -218,6 +220,7 @@ private fun NoticeCard(notice: Notice, detail: String?, onDismiss: () -> Unit) {
         Notice.OPEN_FAILED -> "Não foi possível abrir a placa" to Tokens.Record
         Notice.MODE_FAILED -> "A placa recusou essa resolução/fps" to Tokens.Warning
         Notice.PERMISSION_DENIED -> "Permissão negada — reconecte a placa para tentar de novo" to Tokens.Warning
+        Notice.FPS_ADJUSTED -> "A placa não aceitou essa taxa de quadros" to Tokens.Warning
     }
     val interaction = remember { MutableInteractionSource() }
     Pill(
@@ -297,6 +300,8 @@ private fun SettingsPanel(s: UiState, c: MonitorController, modifier: Modifier, 
             )
         }
         audioStatus(s.audio)?.let { Text(it, style = Type.Label.copy(color = Tokens.Warning)) }
+        s.audioError?.let { Text(it, style = Type.Caption) } // technical reason, for bug reports
+        if (s.audio == AudioMonitor.Result.STARTED) AudioLevel(s.audioInput, s.audioLevel)
         val sliderInteraction = remember { MutableInteractionSource() }
         Slider(
             value = s.volume,
@@ -335,3 +340,21 @@ private fun ChipRow(content: @Composable () -> Unit) = Row(
     Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
     horizontalArrangement = Arrangement.spacedBy(Tokens.Sm),
 ) { content() }
+
+/** Live input meter: tells "no audio arriving" apart from "arriving but not audible". */
+@Composable
+private fun AudioLevel(input: String?, level: Float) {
+    Text(
+        if (level > Tokens.SilenceLevel) "Recebendo áudio de ${input ?: "USB"}" else "Conectado a ${input ?: "USB"} — sem som chegando",
+        style = Type.Caption,
+    )
+    Box(
+        Modifier.fillMaxWidth().height(Tokens.MeterHeight).clip(RoundedCornerShape(Tokens.MeterHeight))
+            .background(Tokens.SurfaceStroke),
+    ) {
+        Box(
+            Modifier.fillMaxWidth(level.coerceIn(0f, 1f)).height(Tokens.MeterHeight)
+                .clip(RoundedCornerShape(Tokens.MeterHeight)).background(Tokens.Gradient),
+        )
+    }
+}

@@ -28,10 +28,10 @@ import java.util.concurrent.RejectedExecutionException
 
 enum class Connection { NO_DEVICE, WAITING_PERMISSION, CONNECTING, STREAMING }
 
-enum class Notice { RECORDING_SAVED, RECORDING_FAILED, LOW_STORAGE, SIGNAL_LOST, NO_SUPPORTED_FORMAT, OPEN_FAILED, MODE_FAILED, PERMISSION_DENIED;
+enum class Notice { RECORDING_SAVED, RECORDING_FAILED, LOW_STORAGE, SIGNAL_LOST, NO_SUPPORTED_FORMAT, OPEN_FAILED, MODE_FAILED, PERMISSION_DENIED, FPS_ADJUSTED;
 
     /** Errors stay on screen until dismissed; the rest auto-hide. */
-    val isError get() = this != RECORDING_SAVED
+    val isError get() = this != RECORDING_SAVED && this != FPS_ADJUSTED
 }
 
 data class UiState(
@@ -39,10 +39,16 @@ data class UiState(
     val modes: List<VideoMode> = emptyList(),
     val mode: VideoMode? = null,
     val fps: Int = 0,
+    /** fps the device committed in probe/commit (may differ from [fps]). */
+    val appliedFps: Int = 0,
     val measuredFps: Int = 0,
     val scale: ScaleMode = ScaleMode.FIT,
     val audioOn: Boolean = true,
     val audio: AudioMonitor.Result? = null,
+    /** USB input name, failure reason and live peak level (0..1) — shown in the audio section. */
+    val audioInput: String? = null,
+    val audioError: String? = null,
+    val audioLevel: Float = 0f,
     val volume: Float = 1f,
     val recording: Boolean = false,
     val recordingSince: Long = 0,
@@ -88,13 +94,15 @@ class MonitorController(private val context: Context, background: Int, private v
     private val audioDevices = object : AudioDeviceCallback() {
         override fun onAudioDevicesAdded(added: Array<out AudioDeviceInfo>) {
             // The card's audio interface often appears a moment after the video one.
-            if (added.any { it.isSource && it.type == AudioDeviceInfo.TYPE_USB_DEVICE }) work { startAudioIfWanted() }
+            val usb = added.any { it.isSource && (it.type == AudioDeviceInfo.TYPE_USB_DEVICE || it.type == AudioDeviceInfo.TYPE_USB_HEADSET) }
+            if (usb) work { startAudioIfWanted() }
         }
     }
 
     init {
         renderer.scale = settings.scale
         audio.volume = settings.volume
+        audio.onLevel = { level -> ui { it.copy(audioLevel = level) } }
         state = UiState(scale = settings.scale, audioOn = settings.audioOn, volume = settings.volume)
         audioManager.registerAudioDeviceCallback(audioDevices, main)
     }
@@ -168,7 +176,7 @@ class MonitorController(private val context: Context, background: Int, private v
         ui { it.copy(audioOn = on) }
         work {
             saveSettings(settings.copy(audioOn = on))
-            if (on) startAudioIfWanted() else { audio.stop(); ui { it.copy(audio = null) } }
+            if (on) startAudioIfWanted() else { audio.stop(); ui { it.copy(audio = null, audioLevel = 0f) } }
         }
     }
 
@@ -194,8 +202,8 @@ class MonitorController(private val context: Context, background: Int, private v
         val cam = camera ?: return
         pipeline.stop() // also stops the native stream, flagged as intentional (BUG-01)
         cam.stop()
-        try {
-            pipeline.start(cam.start(mode, fps))
+        val started = try {
+            cam.start(mode, fps).also { pipeline.start(it.maxFrameBytes) }
         } catch (e: Exception) {
             Log.w(TAG, "start ${mode.label}@$fps failed", e)
             val previous = fallback?.takeIf { it != mode to fps }
@@ -208,15 +216,27 @@ class MonitorController(private val context: Context, background: Int, private v
             }
             return
         }
+        // Show what the device really applied; cheap capture cards may ignore the requested interval.
+        val applied = started.appliedFps
         saveSettings(settings.copy(width = mode.width, height = mode.height, fps = fps))
-        ui { it.copy(connection = Connection.STREAMING, mode = mode, fps = fps, measuredFps = 0) }
+        ui {
+            val adjusted = applied != fps
+            it.copy(
+                connection = Connection.STREAMING, mode = mode, fps = fps, appliedFps = applied, measuredFps = 0,
+                notice = if (adjusted) Notice.FPS_ADJUSTED else it.notice,
+                noticeDetail = if (adjusted) "pedido $fps fps · placa aplicou $applied fps" else it.noticeDetail,
+            )
+        }
     }
 
     private fun startAudioIfWanted() {
         if (!settings.audioOn || camera == null) return
         val result = audio.start()
         if (result == AudioMonitor.Result.NO_PERMISSION) main.post(requestAudioPermission)
-        ui { it.copy(audio = result) }
+        val input = audio.inputName
+        val error = audio.lastError
+        if (error != null) Log.w(TAG, "audio: $error")
+        ui { it.copy(audio = result, audioInput = input, audioError = error, audioLevel = 0f) }
     }
 
     private fun startRecording() {
