@@ -111,3 +111,35 @@ const val AUDIO_BITRATE = 128_000
 /** Seconds of recording that fit in [freeBytes] at the target bitrates (estimate: the encoder is VBR). */
 fun recordingSecondsLeft(freeBytes: Long, bitsPerSecond: Int): Long =
     if (freeBytes <= 0 || bitsPerSecond <= 0) 0 else freeBytes * 8 / bitsPerSecond
+
+/** §4.6 quality presets, in display order. */
+enum class Preset { LOW_LATENCY, BALANCED, BEST_QUALITY }
+
+data class PresetMode(val preset: Preset, val mode: VideoMode, val fps: Int)
+
+/** Below 720p the image is too soft to offer as a preset, even if it is the fastest mode. */
+private const val LOW_LATENCY_MIN_HEIGHT = 720
+private const val BALANCED_MIN_FPS = 30
+
+/**
+ * §4.6: the best mode the device announces for each preset —
+ * Menor atraso = highest fps (smallest ≥ 720p at that fps, else the largest); Equilibrado = largest size with
+ * ≥ 30 fps, at its lowest fps ≥ 30 (hidden without one); Melhor qualidade = largest size at its highest fps.
+ * Two presets landing on the same mode show once: Melhor qualidade, then Menor atraso, win over Equilibrado,
+ * since a "balanced" choice equal to an extreme is not a middle ground.
+ */
+fun presets(modes: List<VideoMode>): List<PresetMode> {
+    // MJPEG first (RN-02): minBy/maxBy/minWith keep the first extreme, so MJPEG wins every tie below.
+    val options = modes.filter { it.supported }.sortedBy { it.format }.flatMap { m -> m.fpsOptions.map { m to it } }
+    if (options.isEmpty()) return emptyList()
+    val pixels = { o: Pair<VideoMode, Int> -> o.first.width * o.first.height }
+    val topFps = options.maxOf { it.second }
+    val fastest = options.filter { it.second == topFps }
+    val low = fastest.filter { it.first.height >= LOW_LATENCY_MIN_HEIGHT }.minByOrNull(pixels) ?: fastest.maxBy(pixels)
+    val balanced = options.filter { it.second >= BALANCED_MIN_FPS }.minWithOrNull(compareByDescending(pixels).thenBy { it.second })
+    val best = options.minWith(compareByDescending(pixels).thenByDescending { it.second })
+    return listOfNotNull(best.let { Preset.BEST_QUALITY to it }, Preset.LOW_LATENCY to low, balanced?.let { Preset.BALANCED to it })
+        .distinctBy { it.second }
+        .map { (preset, o) -> PresetMode(preset, o.first, o.second) }
+        .sortedBy { it.preset }
+}
