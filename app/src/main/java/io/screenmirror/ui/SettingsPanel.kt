@@ -441,15 +441,18 @@ internal const val PERCENT = 100
 // ---- recordings (§7.3) ---------------------------------------------------------------------------
 
 private const val BYTES_PER_GB = 1_000_000_000L // SI, like Android's storage settings
+private const val BYTES_PER_TENTH_GB = BYTES_PER_GB / 10
 private const val SECONDS_PER_HOUR = 3_600L
 // Estimate at 1080p60, the heaviest common mode, so the promise holds for any preset.
 private val BITRATE_1080P = videoBitrate(1920, 1080, 60) + AUDIO_BITRATE
 
-/** "{n} GB livres · cerca de {h} h em 1080p". */
+/** "{n} GB livres · cerca de {h} h em 1080p"; one decimal (rounded down) below 10 GB so 0,5 GB isn't "0 GB" (BUG-05). */
 internal fun storageText(freeBytes: Long): String {
     val hours = recordingSecondsLeft(freeBytes, BITRATE_1080P) / SECONDS_PER_HOUR
     val time = if (hours >= 1) "cerca de $hours h" else "menos de 1 h"
-    return "${freeBytes.coerceAtLeast(0) / BYTES_PER_GB} GB livres · $time em 1080p"
+    val tenths = freeBytes.coerceAtLeast(0) / BYTES_PER_TENTH_GB
+    val gb = if (tenths < 100) "${tenths / 10},${tenths % 10}" else "${tenths / 10}"
+    return "$gb GB livres · $time em 1080p"
 }
 
 /** Filmes/ScreenMirror + free space; "Abrir" opens the last recording and is hidden without one (§11). */

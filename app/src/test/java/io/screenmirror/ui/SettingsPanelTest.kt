@@ -27,8 +27,11 @@ class SettingsPanelTest {
 
     @Test fun `free space and hours at 1080p`() {
         assertEquals("100 GB livres · cerca de 17 h em 1080p", storageText(100_000_000_000))
-        assertEquals("2 GB livres · menos de 1 h em 1080p", storageText(2_000_000_000))
-        assertEquals("0 GB livres · menos de 1 h em 1080p", storageText(-1))
+        assertEquals("2,0 GB livres · menos de 1 h em 1080p", storageText(2_000_000_000))
+        assertEquals("0,9 GB livres · menos de 1 h em 1080p", storageText(999_999_999))
+        assertEquals("9,9 GB livres · cerca de 1 h em 1080p", storageText(9_999_999_999))
+        assertEquals("10 GB livres · cerca de 1 h em 1080p", storageText(10_000_000_000))
+        assertEquals("0,0 GB livres · menos de 1 h em 1080p", storageText(-1))
     }
 
     @Test fun `sound states of section 7_4`() {
