@@ -38,6 +38,9 @@ enum class Notice { RECORDING_SAVED, RECORDING_FAILED, LOW_STORAGE, SIGNAL_LOST,
 
     /** §7.5: errors stay on screen until dismissed; the rest auto-hide. */
     val isError get() = this == RECORDING_FAILED || this == OPEN_FAILED
+
+    /** About the previous connection attempt; a new connect() clears these but keeps recording outcomes (BUG-04). */
+    val isConnection get() = this != RECORDING_SAVED && this != RECORDING_FAILED && this != LOW_STORAGE
 }
 
 /** One notice on screen; [detail] is the technical line, shown in mono so field failures can be reported without adb. */
@@ -73,6 +76,8 @@ data class UiState(
     /** Replaces any notice of the same kind, keeps at most [MAX_NOTICES]. */
     fun withNotice(notice: Notice, detail: String? = null) =
         copy(notices = (notices.filter { it.notice != notice } + NoticeItem(notice, detail)).takeLast(MAX_NOTICES))
+
+    fun withoutConnectionNotices() = copy(notices = notices.filterNot { it.notice.isConnection })
 
     private companion object { const val MAX_NOTICES = 3 }
 }
@@ -147,7 +152,7 @@ class MonitorController(private val context: Context, background: Int, private v
     fun connect(device: UsbDevice) = work {
         if (camera != null && deviceName == device.deviceName) return@work
         disconnect(null)
-        ui { it.copy(connection = Connection.CONNECTING, notices = emptyList()) }
+        ui { it.copy(connection = Connection.CONNECTING).withoutConnectionNotices() }
         val cam = try {
             UvcCamera.open(usbManager, device)
         } catch (e: Exception) {
