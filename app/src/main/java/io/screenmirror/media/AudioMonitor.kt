@@ -61,14 +61,10 @@ class AudioMonitor(private val context: Context) {
         stop() // BUG-04: release objects left behind by a loop that died on error
         lastError = null
         val granted = context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
-        // System input first; if missing or it fails, read the card directly. Only when both are out and
-        // RECORD_AUDIO is missing report NO_PERMISSION, so the controller asks for it (the system input may then work).
-        val src = (if (granted) usbInput() else null)?.let { openSystem(it) } ?: openFallback()
-            ?: return when {
-                !granted -> Result.NO_PERMISSION
-                lastError != null -> Result.FAILED
-                else -> Result.NO_DEVICE
-            }
+        val device = if (granted) usbInput() else null
+        val choice = chooseSource(granted, device?.let { { openSystem(it) } }, usbFallback)
+        lastError = choice.error
+        val src = choice.source ?: return choice.result
         val outMin = AudioTrack.getMinBufferSize(SAMPLE_RATE, AudioFormat.CHANNEL_OUT_STEREO, AudioFormat.ENCODING_PCM_16BIT)
         val t = try {
             AudioTrack.Builder()
@@ -102,9 +98,9 @@ class AudioMonitor(private val context: Context) {
      * The preferred device is set before startRecording so capture routes to the capture card.
      */
     @SuppressLint("MissingPermission") // only called when RECORD_AUDIO is granted
-    private fun openSystem(device: AudioDeviceInfo): PcmSource? {
+    private fun openSystem(device: AudioDeviceInfo): PcmSource {
         val inMin = AudioRecord.getMinBufferSize(SAMPLE_RATE, AudioFormat.CHANNEL_IN_STEREO, AudioFormat.ENCODING_PCM_16BIT)
-        if (inMin <= 0) { fail("AudioRecord buffer size unsupported ($inMin)"); return null }
+        check(inMin > 0) { "AudioRecord buffer size unsupported ($inMin)" }
         val format = AudioFormat.Builder().setSampleRate(SAMPLE_RATE)
             .setChannelMask(AudioFormat.CHANNEL_IN_STEREO).setEncoding(AudioFormat.ENCODING_PCM_16BIT).build()
         val sources = buildList {
@@ -126,17 +122,7 @@ class AudioMonitor(private val context: Context) {
             }
             r.release()
         }
-        fail("AudioRecord: ${errors.joinToString("; ")}")
-        return null
-    }
-
-    /** Opens [usbFallback]; on failure appends its reason to [lastError] (keeping a system-input failure). */
-    private fun openFallback(): PcmSource? {
-        val fallback = usbFallback ?: return null
-        return try { fallback() } catch (e: Exception) {
-            lastError = listOfNotNull(lastError, "USB direto: ${e.message}").joinToString(" · ")
-            null
-        }
+        error("AudioRecord: ${errors.joinToString("; ")}")
     }
 
     private class SystemSource(private val record: AudioRecord, override val name: String) : PcmSource {
@@ -181,6 +167,30 @@ class AudioMonitor(private val context: Context) {
         private const val LEVEL_WINDOW_MS = 250L
         /** 20 ms of 48 kHz stereo 16-bit. */
         private const val CHUNK_BYTES = SAMPLE_RATE / 50 * CHANNELS * 2
+
+        /** Outcome of [chooseSource]: [source] is set iff [result] is STARTED; [error] joins every failure reason. */
+        class SourceChoice<T>(val source: T?, val result: Result, val error: String?)
+
+        /**
+         * Source policy (QA BUG-01/02): the system input ([openSystem], null when absent) only with RECORD_AUDIO;
+         * if absent or it throws, [openFallback]. When both are out: NO_PERMISSION without the permission (the
+         * controller asks for it — the system input may then work), else FAILED if something threw, else NO_DEVICE.
+         */
+        fun <T> chooseSource(granted: Boolean, openSystem: (() -> T)?, openFallback: (() -> T)?): SourceChoice<T> {
+            val errors = mutableListOf<String>()
+            fun attempt(open: (() -> T)?, prefix: String): T? = try { open?.invoke() } catch (e: Exception) {
+                errors += prefix + e.message; null
+            }
+            val src = (if (granted) attempt(openSystem, "") else null) ?: attempt(openFallback, "USB direto: ")
+            val error = errors.takeIf { it.isNotEmpty() }?.joinToString(" · ")
+            val result = when {
+                src != null -> Result.STARTED
+                !granted -> Result.NO_PERMISSION
+                error != null -> Result.FAILED
+                else -> Result.NO_DEVICE
+            }
+            return SourceChoice(src, result, error)
+        }
 
         /** Largest absolute sample in little-endian PCM16. */
         fun peak16(buf: ByteArray, len: Int): Int {
