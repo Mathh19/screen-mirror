@@ -3,12 +3,14 @@
 > Ponto de retomada. Mantido pelo PO via `/handoff`. Leia isto primeiro; não releia o histórico do git.
 
 ## Última sessão
-- Data: 2026-11-12 (ciclo 2) · Branch: `feat/mvp` · Último commit: ver `git log -1 --oneline`
+- Data: 2026-11-13 (ciclo 3) · Branch: `feat/cycle-3` · Último commit: ver `git log -1 --oneline`
 - **Ambiente local completo** (2026-11-12): JDK 17, Android SDK 35 + NDK 27.2 em `D:\DevTools`, Rust + cargo-ndk (README › Compilando).
 - **Releases:** tag `v*` → APK release assinado em GitHub Releases (docs/RELEASE.md). Chave em `D:\DevTools\keys`.
   **v0.1.1 publicada** (2026-11-12): CI e Release verdes, assinatura e checksum conferidos. A tag `v0.1.0` ficou órfã (sem release; falhou pela fonte).
 - **v0.1.2** (2026-11-12): corrige "Sinal perdido" em toda conexão (VideoPipeline.start() parava o stream nativo recém-iniciado,
   regressão da correção do BUG-01). O app agora mostra o motivo técnico sob o aviso (UvcNative.lastError).
+- **v0.1.3**: fps aplicado pela placa visível + diagnóstico de áudio. **v0.1.4**: áudio direto por USB (UAC1, ADR-006) —
+  o Android do celular do usuário não expunha a placa como entrada de áudio. Aguardando teste do usuário.
 - `gh` CLI instalado e autenticado (conta Mathh19): use `gh run list` / `gh run view --log-failed` para ler o CI.
 - **Primeiro build real OK:** `cargo test` 6/6, Kotlin 15/15, `lintDebug` 0 erros, `app-debug.apk` gerado. Falta só teste em aparelho.
 
@@ -27,11 +29,12 @@
   timer `Type.Metric`, foco em Switch/Slider), B-05 (literais → tokens), B-13 (Sobre + licenças com texto Apache-2.0 embutido).
   Revisões ciclo 2: QA BUG-01..03, SEC-01/02, design (Back, 48dp, TalkBack) corrigidos.
 
-## Em andamento
-- Nada pela metade.
+## Em andamento (ciclo 3)
+- R-01 revisão QA/segurança/design das correções de campo v0.1.2..v0.1.4 (range `c6784b9..HEAD`)
+- B-06 UI quando o áudio cai em runtime · B-11 fps em faixa contínua — dev
 
 ## Próximo passo
-0. **Instalar a v0.1.2 no celular** (docs/TESTE_NO_CELULAR.md) e executar o roteiro rápido + T-01..T-16 com a placa.
+0. **Instalar a v0.1.4 no celular** (docs/TESTE_NO_CELULAR.md) e executar o roteiro rápido + T-01..T-16 com a placa.
 1. ~~Build local~~ ✅ feito: instalar o NDK 27.2 e o rustup com cargo-ndk (README › Compilando) e rodar `cd native && cargo test` e `./gradlew :app:testDebugUnitTest`. Corrigir eventuais erros de compilação, que são o primeiro risco porque o código nunca foi compilado.
 2. `./gradlew :app:installDebug` em um aparelho com placa MS2109 e executar T-01..T-16 de docs/QA.md. O primeiro item a validar é T-01/T-02, permissão CAMERA + USB.
 3. Conferir visualmente o ícone no launcher (máscara redonda e squircle) e a fonte Satoshi carregada.

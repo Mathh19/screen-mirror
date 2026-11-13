@@ -68,6 +68,16 @@ class UvcDescriptorsTest {
         assertFalse(mode.supported) // 1e7 / 2^31 rounds to 0 fps → unusable, never picked
     }
 
+    @Test fun `continuous interval range offers standard fps on the step grid (B-11)`() {
+        fun fpsOf(min: Int, max: Int, step: Int): List<Int> {
+            val continuous = frame(0x07, 2, 1280, 720, min, max, step).also { it[25] = 0 } // bFrameIntervalType = 0
+            return UvcDescriptors.parse(head + continuous + alts)!!.modes.last().fpsOptions
+        }
+        assertEquals(listOf(60, 50, 30, 25, 24, 20, 15, 10, 5), fpsOf(166_666, 2_000_000, 1))
+        assertEquals(listOf(30, 15, 10), fpsOf(333_333, 1_000_000, 333_333)) // 10 fps is off-grid: only max gives it
+        assertEquals(listOf(60, 5), fpsOf(166_666, 2_000_000, 0)) // no step: min/max only
+    }
+
     @Test fun `probe commit sets indexes and reads sizes`() {
         val sent = mutableListOf<ByteArray>()
         val result = UvcProbe.negotiate(1, 2, 3, 333_333) { type, _, _, _, buf, len ->

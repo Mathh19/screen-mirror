@@ -104,6 +104,12 @@ class MonitorController(private val context: Context, background: Int, private v
         renderer.scale = settings.scale
         audio.volume = settings.volume
         audio.onLevel = { level -> ui { it.copy(audioLevel = level) } }
+        // B-06: runs on the audio thread; no restart here, AudioDeviceCallback/reconnect cover that.
+        audio.onStopped = { reason ->
+            Log.w(TAG, "audio stopped: $reason")
+            // A restart may already be running by the time this posts; don't overwrite its state.
+            ui { if (audio.isRunning) it else it.copy(audio = AudioMonitor.Result.FAILED, audioError = reason, audioLevel = 0f) }
+        }
         state = UiState(scale = settings.scale, audioOn = settings.audioOn, volume = settings.volume)
         audioManager.registerAudioDeviceCallback(audioDevices, main)
     }

@@ -98,9 +98,8 @@ object UvcDescriptors {
         if (d.size < 26) return null
         val type = d.u8(25)
         val intervals = if (type == 0) {
-            // Continuous range: min, max, step. ponytail: expose only min/max, add stepped values if a card needs them.
             if (d.size < 38) return null
-            listOf(d.u32(26), d.u32(30))
+            continuousIntervals(d.u32(26), d.u32(30), d.u32(34))
         } else {
             if (d.size < 26 + 4 * type) return null
             List(type) { d.u32(26 + 4 * it) }
@@ -109,6 +108,16 @@ object UvcDescriptors {
             format, formatIndex, d.u8(3), d.u16(5), d.u16(7),
             intervals.filter { it > 0 }.distinct(), d.u32(17),
         )
+    }
+
+    /** Standard fps offered from a continuous interval range (B-11); fixed list, so a hostile step can't blow it up (S-01). */
+    private val STANDARD_FPS = intArrayOf(60, 50, 30, 25, 24, 20, 15, 10, 5)
+
+    /** Continuous range (100 ns units): min, max and every standard fps that lies on the step grid. */
+    private fun continuousIntervals(min: Int, max: Int, step: Int): List<Int> {
+        val stepped = if (step <= 0) emptyList() else STANDARD_FPS.map { 10_000_000 / it }
+            .filter { it in min..max && (it - min) % step == 0 }
+        return listOf(min) + stepped + max
     }
 }
 

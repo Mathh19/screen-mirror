@@ -28,6 +28,9 @@ class AudioMonitor(private val context: Context) {
     /** Peak level 0..1 of the incoming audio, ~4×/s while running (diagnostics + UI meter). */
     @Volatile var onLevel: ((Float) -> Unit)? = null
 
+    /** Called on the audio thread with [lastError] when the loop dies on a read error (not on stop()). */
+    @Volatile var onStopped: ((String?) -> Unit)? = null
+
     /** Opens the card's audio directly over USB; throws with a reportable reason. Set while a card is connected. */
     @Volatile var usbFallback: (() -> PcmSource)? = null
 
@@ -144,7 +147,11 @@ class AudioMonitor(private val context: Context) {
         while (running) {
             val n = src.read(buf)
             if (n <= 0) {
-                if (n < 0) { lastError = "read error $n"; running = false } // device removed or error
+                if (n < 0 && running) { // device removed or error; a read failing during stop() is not reported
+                    lastError = "read error $n"
+                    running = false
+                    onStopped?.invoke(lastError)
+                }
                 continue
             }
             t.write(buf, 0, n)
