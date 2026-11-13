@@ -1,0 +1,27 @@
+package io.screenmirror.ui
+
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+class OverlayTextTest {
+    @Test fun `space left in hours and minutes`() {
+        assertEquals("Espaço para ~4 h 50 min", spaceLeftText(4 * 3600 + 50 * 60 + 59))
+        assertEquals("Espaço para ~1 h 0 min", spaceLeftText(3600))
+        assertEquals("Espaço para ~59 min", spaceLeftText(3599))
+        assertEquals("Espaço para menos de 1 min", spaceLeftText(59))
+        assertEquals("Espaço para menos de 1 min", spaceLeftText(-10)) // elapsed past the estimate
+    }
+
+    @Test fun `elapsed timer`() {
+        assertEquals("00:42", elapsedText(42))
+        assertEquals("61:05", elapsedText(3665))
+    }
+
+    @Test fun `sound meter steps`() {
+        assertEquals(0, meterBars(-1f))
+        assertEquals(0, meterBars(0f))
+        assertEquals(1, meterBars(0.05f))
+        assertEquals(2, meterBars(0.2f))
+        assertEquals(3, meterBars(0.9f))
+    }
+}

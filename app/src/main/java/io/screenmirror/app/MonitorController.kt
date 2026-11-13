@@ -6,6 +6,7 @@ import android.hardware.usb.UsbManager
 import android.media.AudioDeviceCallback
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
+import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
@@ -16,8 +17,11 @@ import androidx.compose.runtime.setValue
 import io.screenmirror.domain.ScaleMode
 import io.screenmirror.domain.Settings
 import io.screenmirror.domain.VideoFormat
+import io.screenmirror.domain.AUDIO_BITRATE
 import io.screenmirror.domain.VideoMode
 import io.screenmirror.domain.pickMode
+import io.screenmirror.domain.recordingSecondsLeft
+import io.screenmirror.domain.videoBitrate
 import io.screenmirror.media.AudioMonitor
 import io.screenmirror.media.FrameRenderer
 import io.screenmirror.media.Recorder
@@ -32,9 +36,12 @@ enum class Connection { NO_DEVICE, WAITING_PERMISSION, CONNECTING, STREAMING }
 
 enum class Notice { RECORDING_SAVED, RECORDING_FAILED, LOW_STORAGE, SIGNAL_LOST, NO_SUPPORTED_FORMAT, OPEN_FAILED, MODE_FAILED, PERMISSION_DENIED, FPS_ADJUSTED;
 
-    /** Errors stay on screen until dismissed; the rest auto-hide. */
-    val isError get() = this != RECORDING_SAVED && this != FPS_ADJUSTED
+    /** §7.5: errors stay on screen until dismissed; the rest auto-hide. */
+    val isError get() = this == RECORDING_FAILED || this == OPEN_FAILED
 }
+
+/** One notice on screen; [detail] is the technical line, shown in mono so field failures can be reported without adb. */
+data class NoticeItem(val notice: Notice, val detail: String? = null, val id: Long = SystemClock.elapsedRealtimeNanos())
 
 data class UiState(
     val connection: Connection = Connection.NO_DEVICE,
@@ -53,11 +60,22 @@ data class UiState(
     val audioLevel: Float = 0f,
     val volume: Float = 1f,
     val recording: Boolean = false,
+    /** Stop pressed, file still being finalized. */
+    val saving: Boolean = false,
     val recordingSince: Long = 0,
-    val notice: Notice? = null,
-    /** Technical reason behind [notice], shown small so field failures can be reported without adb. */
-    val noticeDetail: String? = null,
-)
+    /** Estimated recording time that fit in free storage when recording started. */
+    val recordingSecondsLeft: Long = 0,
+    // ponytail: session-only; persisting it would need a MediaStore check that the file still exists.
+    val lastRecording: Uri? = null,
+    /** Stacked, newest last (§4.2). */
+    val notices: List<NoticeItem> = emptyList(),
+) {
+    /** Replaces any notice of the same kind, keeps at most [MAX_NOTICES]. */
+    fun withNotice(notice: Notice, detail: String? = null) =
+        copy(notices = (notices.filter { it.notice != notice } + NoticeItem(notice, detail)).takeLast(MAX_NOTICES))
+
+    private companion object { const val MAX_NOTICES = 3 }
+}
 
 /**
  * Owns the device session and every media component.
@@ -81,9 +99,7 @@ class MonitorController(private val context: Context, background: Int, private v
         onFps = { fps -> ui { it.copy(measuredFps = fps) } },
         onSignalLost = { detail ->
             work {
-                val reason = detail ?: UvcNative.lastError()
-                disconnect(Notice.SIGNAL_LOST)
-                ui { it.copy(noticeDetail = reason) }
+                disconnect(Notice.SIGNAL_LOST, detail ?: UvcNative.lastError())
             }
         },
     )
@@ -125,18 +141,18 @@ class MonitorController(private val context: Context, background: Int, private v
     fun onWaitingPermission() = ui { it.copy(connection = Connection.WAITING_PERMISSION) }
 
     fun onPermissionDenied() {
-        if (state.connection != Connection.STREAMING) ui { it.copy(connection = Connection.NO_DEVICE, notice = Notice.PERMISSION_DENIED, noticeDetail = null) }
+        if (state.connection != Connection.STREAMING) ui { it.copy(connection = Connection.NO_DEVICE).withNotice(Notice.PERMISSION_DENIED) }
     }
 
     fun connect(device: UsbDevice) = work {
         if (camera != null && deviceName == device.deviceName) return@work
         disconnect(null)
-        ui { it.copy(connection = Connection.CONNECTING, notice = null, noticeDetail = null) }
+        ui { it.copy(connection = Connection.CONNECTING, notices = emptyList()) }
         val cam = try {
             UvcCamera.open(usbManager, device)
         } catch (e: Exception) {
             Log.w(TAG, "open failed", e)
-            ui { it.copy(connection = Connection.NO_DEVICE, notice = Notice.OPEN_FAILED, noticeDetail = e.message) }
+            ui { it.copy(connection = Connection.NO_DEVICE).withNotice(Notice.OPEN_FAILED, e.message) }
             return@work
         }
         camera = cam
@@ -145,7 +161,7 @@ class MonitorController(private val context: Context, background: Int, private v
         audio.usbFallback = { UsbAudioInput.open(usbManager, device) }
         val modes = cam.info.modes
         val (mode, fps) = pickMode(modes, settings) ?: run {
-            ui { it.copy(connection = Connection.NO_DEVICE, modes = modes, notice = Notice.NO_SUPPORTED_FORMAT, noticeDetail = formatsFound(modes)) }
+            ui { it.copy(connection = Connection.NO_DEVICE, modes = modes).withNotice(Notice.NO_SUPPORTED_FORMAT, formatsFound(modes)) }
             return@work
         }
         ui { it.copy(modes = modes) }
@@ -209,7 +225,7 @@ class MonitorController(private val context: Context, background: Int, private v
         if (recorder != null) stopRecording() else startRecording()
     }
 
-    fun dismissNotice() = ui { it.copy(notice = null, noticeDetail = null) }
+    fun dismissNotice(id: Long) = ui { s -> s.copy(notices = s.notices.filter { it.id != id }) }
 
     // ---- worker-thread internals ---------------------------------------------------------------
 
@@ -224,12 +240,12 @@ class MonitorController(private val context: Context, background: Int, private v
         } catch (e: Exception) {
             Log.w(TAG, "start ${mode.label}@$fps failed", e)
             val previous = fallback?.takeIf { it != mode to fps }
+            val detail = listOfNotNull("pedido ${mode.label} · $fps fps", e.message ?: UvcNative.lastError()).joinToString(" · ")
             if (previous != null) {
                 startStream(previous.first, previous.second, fallback = null)
-                ui { it.copy(notice = Notice.MODE_FAILED, noticeDetail = e.message) }
+                ui { it.withNotice(Notice.MODE_FAILED, detail) }
             } else {
-                disconnect(Notice.MODE_FAILED)
-                ui { it.copy(noticeDetail = e.message ?: UvcNative.lastError()) }
+                disconnect(Notice.OPEN_FAILED, detail) // nothing to fall back to: the card never streamed
             }
             return
         }
@@ -238,12 +254,8 @@ class MonitorController(private val context: Context, background: Int, private v
         active = mode to fps
         saveSettings(settings.copy(width = mode.width, height = mode.height, fps = fps))
         ui {
-            val adjusted = applied != fps
-            it.copy(
-                connection = Connection.STREAMING, mode = mode, fps = fps, appliedFps = applied, measuredFps = 0,
-                notice = if (adjusted) Notice.FPS_ADJUSTED else it.notice,
-                noticeDetail = if (adjusted) "pedido $fps fps · placa aplicou $applied fps" else it.noticeDetail,
-            )
+            val streaming = it.copy(connection = Connection.STREAMING, mode = mode, fps = fps, appliedFps = applied, measuredFps = 0)
+            if (applied == fps) streaming else streaming.withNotice(Notice.FPS_ADJUSTED, "pedido $fps fps · placa aplicou $applied fps")
         }
     }
 
@@ -258,22 +270,25 @@ class MonitorController(private val context: Context, background: Int, private v
     }
 
     private fun startRecording() {
-        val mode = active ?: return
-        if (!Recorder.hasFreeSpace()) { // RN-08
-            ui { it.copy(notice = Notice.LOW_STORAGE, noticeDetail = null) }
+        val (mode, fps) = active ?: return
+        val free = Recorder.freeBytes()
+        if (free < Recorder.MIN_FREE_BYTES) { // RN-08
+            ui { it.withNotice(Notice.LOW_STORAGE) }
             return
         }
+        val withAudio = audio.isRunning // RN-06
         val rec = try {
-            Recorder.start(context, mode.first.width, mode.first.height, mode.second, withAudio = audio.isRunning) // RN-06
+            Recorder.start(context, mode.width, mode.height, fps, withAudio)
         } catch (e: Exception) {
             Log.w(TAG, "recorder start failed", e)
-            ui { it.copy(notice = Notice.RECORDING_FAILED, noticeDetail = null) }
+            ui { it.withNotice(Notice.RECORDING_FAILED, e.message) }
             return
         }
         recorder = rec
         pipeline.recorder = rec
         audio.sink = rec::writeAudio
-        ui { it.copy(recording = true, recordingSince = SystemClock.elapsedRealtime()) }
+        val left = recordingSecondsLeft(free, videoBitrate(mode.width, mode.height, fps) + if (withAudio) AUDIO_BITRATE else 0)
+        ui { it.copy(recording = true, recordingSince = SystemClock.elapsedRealtime(), recordingSecondsLeft = left) }
     }
 
     private fun stopRecording() {
@@ -281,8 +296,14 @@ class MonitorController(private val context: Context, background: Int, private v
         recorder = null
         pipeline.recorder = null
         audio.sink = null
-        val uri = runCatching { rec.stop() }.getOrNull()
-        ui { it.copy(recording = false, notice = if (uri != null) Notice.RECORDING_SAVED else Notice.RECORDING_FAILED, noticeDetail = null) }
+        ui { it.copy(saving = true) }
+        val result = runCatching { rec.stop() }
+        val uri = result.getOrNull()
+        ui {
+            val done = it.copy(recording = false, saving = false, lastRecording = uri ?: it.lastRecording)
+            if (uri != null) done.withNotice(Notice.RECORDING_SAVED)
+            else done.withNotice(Notice.RECORDING_FAILED, result.exceptionOrNull()?.message ?: "arquivo vazio")
+        }
     }
 
     /** Technical detail for NO_SUPPORTED_FORMAT: what the card offers vs. what we decode (RN-02). */
@@ -292,7 +313,7 @@ class MonitorController(private val context: Context, background: Int, private v
         return "Suportados: MJPEG, YUY2 · encontrados: $found"
     }
 
-    private fun disconnect(notice: Notice?) {
+    private fun disconnect(notice: Notice?, detail: String? = null) {
         stopRecording() // RN-07: always finalize the file first
         audio.stop()
         audio.usbFallback = null
@@ -302,8 +323,10 @@ class MonitorController(private val context: Context, background: Int, private v
         camera = null
         deviceName = null
         active = null
-        ui { it.copy(connection = Connection.NO_DEVICE, mode = null, modes = emptyList(), measuredFps = 0, audio = null, audioError = null,
-            notice = notice ?: it.notice, noticeDetail = if (notice != null) null else it.noticeDetail) }
+        ui {
+            val off = it.copy(connection = Connection.NO_DEVICE, mode = null, modes = emptyList(), measuredFps = 0, audio = null, audioError = null)
+            if (notice != null) off.withNotice(notice, detail) else off
+        }
     }
 
     private fun loadSettings() = Settings(

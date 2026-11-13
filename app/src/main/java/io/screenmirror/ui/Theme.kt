@@ -1,65 +1,131 @@
 package io.screenmirror.ui
 
+import androidx.compose.animation.core.EaseOut
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Shapes
+import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import io.screenmirror.R
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
+import io.screenmirror.R
 
-/** Design tokens — single source for every visual value (docs/DESIGN_SYSTEM.md). */
+/** Design tokens — single source for every visual value (docs/DESIGN_SYSTEM.md v0.2 §3). */
 object Tokens {
-    // Palette from the brand reference (U-03): #6667FD · #66FDB1 · #1C1A26 · #000000
+    // §3.1 colors. Surfaces are solid-alpha, no blur (§11: Compose has no backdrop blur).
     val Bg = Color(0xFF000000)
-    val Surface = Color(0xE61C1A26) // 90 %: keeps TextSecondary ≥ 4.5:1 over bright video
-    val SurfaceStroke = Color(0x14FFFFFF) // 8 %
-    val TextPrimary = Color(0xFFF7F7FB)
+    private val SurfaceBase = Color(0xFF1C1A26)
+    val Surface = SurfaceBase.copy(alpha = 0.90f) // overlays: pill, notices, round buttons
+    val SurfacePanel = SurfaceBase.copy(alpha = 0.96f) // panel, sheet, dialogs, cards
+    val SurfaceTvBar = SurfaceBase.copy(alpha = 0.92f)
+    val Surface2 = Color(0xFF252233)
+    val SurfacePressed = Color(0xFF2E2B40)
+    val Border = Color(0x14FFFFFF) // 8 %
+    val Text = Color(0xFFF7F7FB)
     val TextSecondary = Color(0xFFA6A4B8)
-    val Accent = Color(0xFF6667FD)
-    val AccentAlt = Color(0xFF66FDB1)
-    val AccentSoft = Color(0xFF9091FE) // section labels (reference: violet uppercase captions)
-    val Live = AccentAlt
-    val Record = Color(0xFFFF4D6D)
-    val Warning = Color(0xFFFBBF24)
-    val Gradient = Brush.linearGradient(listOf(Accent, AccentAlt))
-    val OnGradient = Bg // ≥ 4.6:1 across the whole gradient
-    val Focus = TextPrimary // visible on gradient and glass alike
+    val Violet = Color(0xFF6667FD) // never for text (3.6:1)
+    val VioletText = Color(0xFF9A9BFF)
+    val VioletStrong = Color(0xFF5B5CF6)
+    val VioletSelected = Violet.copy(alpha = 0.20f)
+    val OnPrimary = Color(0xFFFFFFFF)
+    val Mint = Color(0xFF66FDB1)
+    val Red = Color(0xFFFF4D6D)
+    val RedPressed = Color(0xFFE0405E)
+    val Yellow = Color(0xFFFBBF24)
+    val GradientSignal = Brush.linearGradient(listOf(Violet, Mint)) // decorative only
+    val RecordRing = Text.copy(alpha = 0.90f)
+    val RecordFill = SurfaceBase.copy(alpha = 0.60f)
+    val Scrim = Brush.verticalGradient(listOf(Color.Transparent, Bg.copy(alpha = 0.60f)))
+    val BarOff = Text.copy(alpha = 0.20f) // unlit bar of the health / sound meters
+    val FocusGap = Bg // black breathing room that keeps the ring visible over any video
 
+    // §3.3 spacing (4dp grid)
     val Xs = 4.dp
     val Sm = 8.dp
     val Md = 12.dp
     val Lg = 16.dp
-    val Xl = 24.dp
+    val Xl = 20.dp
+    val Xxl = 24.dp
+    val Xxxl = 32.dp
+    val MarginCompact = 16.dp
+    val MarginWide = 24.dp
+    val PillTopCompact = 20.dp
+    val PillTopWide = 16.dp
 
-    val RadiusCard = 16.dp
+    // §3.3 shape
+    val RadiusTag = 6.dp
     val RadiusChip = 12.dp
+    val RadiusThumbnail = 14.dp
+    val RadiusCard = 16.dp
+    val RadiusSheet = 24.dp
     val Stroke = 1.dp
-    val FocusStroke = 2.dp
+    val FocusStroke = 3.dp
+    val FocusGapWidth = 3.dp
+    val RecordRingStroke = 3.dp
+    val ThumbnailStroke = 2.dp
+
+    // §3.3 sizes
     val Touch = 48.dp
-    val FloatingButton = 56.dp
-    val RecordButton = 64.dp
+    val SettingsButton = 56.dp
+    val RecordButton = 72.dp
+    val RecordDot = 52.dp
+    val RecordSquare = 24.dp
+    val RecordSquareRadius = 6.dp
+    val Thumbnail = 56.dp
+    val PillHeight = 40.dp
+    val NoticeMaxWidth = 360.dp
+    val NoticeDot = 8.dp
+    val LiveDot = 10.dp
+    val Icon = 24.dp
+    val IconSmall = 18.dp
+    val Divider = 16.dp
+    val BarWidth = 3.dp
+    val BarGap = 2.dp
+    val BarMaxHeight = 14.dp
+    val ScrimHeight = 200.dp
+    val TvBlockMinHeight = 56.dp
+    val TvBlockMinWidth = 112.dp
+    val SidePanelWidth = 360.dp
+    val CompactBreakpoint = 600.dp
+    const val SheetMaxHeightFraction = 0.72f
+    const val DisabledAlpha = 0.45f
+    const val SavingAlpha = 0.40f
+    const val PressedScale = 0.94f
+    const val TvFocusScale = 1.04f
+    /** §3.2: on TV the whole UI (dp and sp) is scaled. */
+    const val TvScale = 1.25f
+
+    // Legacy illustration/meter (empty state, audio section) until DS-2 redraws them.
     val Illustration = 96.dp
     val MeterHeight = 6.dp
-    /** Peak below this (≈ -46 dBFS) counts as silence in the audio meter. */
-    const val SilenceLevel = 0.005f
     val RingStroke = 3.dp
     const val GlowAlpha = 0.25f
     const val GlowWidthFactor = 4f
-    const val SpinMs = 1_600
-    val SidePanelWidth = 360.dp
-    val CompactBreakpoint = 600.dp
-    const val SheetMaxHeightFraction = 0.7f
-    const val DisabledAlpha = 0.38f
+    /** Peak below this (≈ -46 dBFS) counts as silence in the audio meters. */
+    const val SilenceLevel = 0.005f
 
-    const val FadeMs = 200
+    // §3.6 motion
+    const val FadeInMs = 200
+    const val FadeOutMs = 300
+    val FadeInEasing = EaseOut
     const val OverlayTimeoutMs = 4_000L
-    const val PulseMs = 1_000
+    const val NoticeTimeoutMs = 4_000L
+    const val ChipMs = 120
+    const val MorphMs = 160
+    const val SpinMs = 1_400
+    const val PulseMs = 1_200
     const val PulseMinAlpha = 0.25f
     const val TimerTickMs = 500L
 }
@@ -71,24 +137,55 @@ val Satoshi = FontFamily(
     Font(R.font.satoshi_bold, FontWeight.Bold),
 )
 
+/** §3.2 type scale. Numbers use tabular figures where they change live. */
 object Type {
-    val Metric = TextStyle(fontFamily = Satoshi, fontSize = 28.sp, fontWeight = FontWeight.Bold, fontFeatureSettings = "tnum", color = Tokens.TextPrimary)
-    val Title = TextStyle(fontFamily = Satoshi, fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Tokens.TextPrimary)
-    val Body = TextStyle(fontFamily = Satoshi, fontSize = 14.sp, fontWeight = FontWeight.Medium, color = Tokens.TextPrimary)
-    val Label = TextStyle(fontFamily = Satoshi, fontSize = 12.sp, fontWeight = FontWeight.Medium, letterSpacing = 0.8.sp, color = Tokens.AccentSoft)
-    val Caption = TextStyle(fontFamily = Satoshi, fontSize = 12.sp, fontWeight = FontWeight.Normal, color = Tokens.TextSecondary)
+    private const val TABULAR = "tnum"
+    val Display = TextStyle(fontFamily = Satoshi, fontSize = 28.sp, fontWeight = FontWeight.Bold, lineHeight = 1.12.em, color = Tokens.Text)
+    val Metric = TextStyle(fontFamily = Satoshi, fontSize = 32.sp, fontWeight = FontWeight.Bold, fontFeatureSettings = TABULAR, color = Tokens.Text)
+    val MetricWide = Metric.copy(fontSize = 28.sp)
+    val Title = TextStyle(fontFamily = Satoshi, fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Tokens.Text)
+    val Item = TextStyle(fontFamily = Satoshi, fontSize = 15.sp, fontWeight = FontWeight.Bold, fontFeatureSettings = TABULAR, color = Tokens.Text)
+    val Body = TextStyle(fontFamily = Satoshi, fontSize = 14.sp, fontWeight = FontWeight.Medium, lineHeight = 1.4.em, fontFeatureSettings = TABULAR, color = Tokens.Text)
+    /** Always rendered uppercase by the caller (SectionLabel). */
+    val Label = TextStyle(fontFamily = Satoshi, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.12.em, color = Tokens.VioletText)
+    val BlockLabel = Label.copy(fontSize = 10.sp) // TV bar (§4.13)
+    val BlockValue = TextStyle(fontFamily = Satoshi, fontSize = 14.sp, fontWeight = FontWeight.Bold, fontFeatureSettings = TABULAR, color = Tokens.Text)
+    val Caption = TextStyle(fontFamily = Satoshi, fontSize = 12.sp, fontWeight = FontWeight.Medium, fontFeatureSettings = TABULAR, color = Tokens.TextSecondary)
+    /** §11: system monospace instead of JetBrains Mono (no new dependency). */
+    val Technical = TextStyle(fontFamily = FontFamily.Monospace, fontSize = 11.sp, fontWeight = FontWeight.Normal, color = Tokens.TextSecondary)
 }
 
+/** True on Android TV (UiModeManager): scaled UI and the block bar (§4.13). */
+val LocalTv = staticCompositionLocalOf { false }
+
 @Composable
-fun AppTheme(content: @Composable () -> Unit) = MaterialTheme(
-    colorScheme = darkColorScheme(
-        primary = Tokens.Accent,
-        secondary = Tokens.AccentAlt,
-        background = Tokens.Bg,
-        surface = Tokens.Surface,
-        onSurface = Tokens.TextPrimary,
-        onBackground = Tokens.TextPrimary,
-        error = Tokens.Record,
-    ),
-    content = content,
-)
+fun AppTheme(tv: Boolean, content: @Composable () -> Unit) {
+    val density = LocalDensity.current
+    val scaled = if (tv) Density(density.density * Tokens.TvScale, density.fontScale) else density
+    CompositionLocalProvider(LocalTv provides tv, LocalDensity provides scaled) {
+        MaterialTheme(
+            colorScheme = darkColorScheme( // §9
+                background = Tokens.Bg,
+                surface = Tokens.SurfacePanel,
+                surfaceVariant = Tokens.Surface2,
+                primary = Tokens.VioletStrong,
+                onPrimary = Tokens.OnPrimary,
+                secondary = Tokens.Mint,
+                error = Tokens.Red,
+                onSurface = Tokens.Text,
+                onSurfaceVariant = Tokens.TextSecondary,
+                onBackground = Tokens.Text,
+                outline = Tokens.Border,
+            ),
+            typography = Typography(
+                displaySmall = Type.Display, titleLarge = Type.Title, titleSmall = Type.Item,
+                bodyMedium = Type.Body, labelMedium = Type.Label, bodySmall = Type.Caption,
+            ),
+            shapes = Shapes(
+                extraSmall = RoundedCornerShape(Tokens.RadiusTag), small = RoundedCornerShape(Tokens.RadiusChip),
+                medium = RoundedCornerShape(Tokens.RadiusCard), extraLarge = RoundedCornerShape(Tokens.RadiusSheet),
+            ),
+            content = content,
+        )
+    }
+}

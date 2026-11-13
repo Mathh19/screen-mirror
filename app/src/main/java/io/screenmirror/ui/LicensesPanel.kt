@@ -57,8 +57,8 @@ fun LicensesPanel(onClose: () -> Unit) = Dialog(onDismissRequest = onClose) {
     GlassCard(Modifier.fillMaxWidth()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Licenças de código aberto", style = Type.Title, modifier = Modifier.weight(1f))
-            RoundButton("Fechar licenças", onClick = onClose, modifier = Modifier.focusRequester(close)) {
-                Icon(Icons.Filled.Close, contentDescription = null, tint = Tokens.TextPrimary)
+            RoundButton("Fechar", onClick = onClose, modifier = Modifier.focusRequester(close)) {
+                Icon(Icons.Filled.Close, contentDescription = null, tint = Tokens.Text)
             }
         }
         // weight(fill = false): header stays fixed, list scrolls when the screen is short.

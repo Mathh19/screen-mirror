@@ -2,11 +2,13 @@ package io.screenmirror.ui
 
 import android.Manifest
 import android.app.PendingIntent
+import android.app.UiModeManager
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
+import android.content.res.Configuration
 import android.hardware.usb.UsbDevice
 import android.hardware.usb.UsbManager
 import android.os.Build
@@ -67,7 +69,8 @@ class MainActivity : ComponentActivity() {
         // signature permission on API 29-32 (where the flag is ignored).
         registerReceiver(usbReceiver, filter, INTERNAL_BROADCAST, null, RECEIVER_NOT_EXPORTED)
 
-        setContent { AppTheme { MonitorScreen(controller) } }
+        val tv = getSystemService(UiModeManager::class.java).currentModeType == Configuration.UI_MODE_TYPE_TELEVISION
+        setContent { AppTheme(tv) { MonitorScreen(controller) } }
     }
 
     override fun onStart() {

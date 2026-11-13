@@ -16,6 +16,8 @@ import android.os.ParcelFileDescriptor
 import android.os.StatFs
 import android.provider.MediaStore
 import android.view.Surface
+import io.screenmirror.domain.AUDIO_BITRATE
+import io.screenmirror.domain.videoBitrate
 import java.io.IOException
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -53,7 +55,7 @@ class Recorder private constructor(
     private var audioStartUs = -1L
 
     init {
-        val bitrate = (width.toLong() * height * fps / 10).coerceIn(2_000_000, 40_000_000).toInt()
+        val bitrate = videoBitrate(width, height, fps)
         video.configure(
             MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, width, height).apply {
                 setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface)
@@ -67,7 +69,7 @@ class Recorder private constructor(
         audio?.configure(
             MediaFormat.createAudioFormat(MediaFormat.MIMETYPE_AUDIO_AAC, AudioMonitor.SAMPLE_RATE, AudioMonitor.CHANNELS).apply {
                 setInteger(MediaFormat.KEY_AAC_PROFILE, MediaCodecInfo.CodecProfileLevel.AACObjectLC)
-                setInteger(MediaFormat.KEY_BIT_RATE, 128_000)
+                setInteger(MediaFormat.KEY_BIT_RATE, AUDIO_BITRATE)
                 setInteger(MediaFormat.KEY_MAX_INPUT_SIZE, 16_384)
             },
             null, null, MediaCodec.CONFIGURE_FLAG_ENCODE,
@@ -180,7 +182,7 @@ class Recorder private constructor(
         const val MIN_FREE_BYTES = 500L * 1024 * 1024
 
         @Suppress("DEPRECATION") // StatFs only needs the shared storage path
-        fun hasFreeSpace(): Boolean = StatFs(Environment.getExternalStorageDirectory().path).availableBytes >= MIN_FREE_BYTES
+        fun freeBytes(): Long = StatFs(Environment.getExternalStorageDirectory().path).availableBytes
 
         /** Throws IOException (storage) or IllegalStateException / MediaCodec errors (encoder can't do this size). */
         fun start(context: Context, width: Int, height: Int, fps: Int, withAudio: Boolean): Recorder {

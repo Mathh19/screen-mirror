@@ -1,18 +1,24 @@
 package io.screenmirror.ui
 
+import android.content.ActivityNotFoundException
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import android.os.SystemClock
 import android.view.SurfaceHolder
 import android.view.SurfaceView
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -28,15 +34,17 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
@@ -46,6 +54,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -53,36 +63,48 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.input.key.onPreviewKeyEvent
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.viewinterop.AndroidView
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.viewinterop.AndroidView
 import io.screenmirror.R
 import io.screenmirror.app.Connection
 import io.screenmirror.app.MonitorController
 import io.screenmirror.app.Notice
+import io.screenmirror.app.NoticeItem
 import io.screenmirror.app.UiState
 import io.screenmirror.domain.ScaleMode
+import io.screenmirror.domain.SignalHealth
 import io.screenmirror.domain.VideoFormat
 import io.screenmirror.domain.VideoMode
+import io.screenmirror.domain.signalHealth
 import io.screenmirror.media.AudioMonitor
 import io.screenmirror.media.FrameRenderer
+import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 
-// ponytail: pt-BR literals live here; move to strings.xml when a second language is needed.
+// ponytail: pt-BR literals live here; move to strings.xml when a second language is needed (B-07).
+
+/** Index of the "Ajustes" block in the TV bar; also where focus returns by default. */
+private const val TV_SETTINGS_BLOCK = 4
 
 @Composable
 fun MonitorScreen(c: MonitorController) {
     val s = c.state
+    val tv = LocalTv.current
+    val context = LocalContext.current
     val streaming = s.connection == Connection.STREAMING
     var overlay by remember { mutableStateOf(true) }
     var panel by remember { mutableStateOf(false) }
@@ -90,12 +112,12 @@ fun MonitorScreen(c: MonitorController) {
     val rootFocus = remember { FocusRequester() }
     val settingsFocus = remember { FocusRequester() }
     var restoreFocus by remember { mutableStateOf(false) }
+    var tvOpenedFrom by remember { mutableIntStateOf(TV_SETTINGS_BLOCK) }
 
-    // RF-07: overlay hides after a timeout (even with D-pad focus on a control), never while the panel is open,
-    // without signal or while an error notice waits to be dismissed.
-    val errorShown = s.notice?.isError == true
-    LaunchedEffect(overlay, panel, touchedAt, streaming, errorShown) {
-        if (overlay && !panel && streaming && !errorShown) {
+    // RF-07: controls hide after a timeout (even with D-pad focus on one), never while the panel is open or without signal.
+    // Notices are not part of the controls (§4.2), so an error waiting for ✕ no longer pins them.
+    LaunchedEffect(overlay, panel, touchedAt, streaming) {
+        if (overlay && !panel && streaming) {
             delay(Tokens.OverlayTimeoutMs)
             overlay = false
         }
@@ -103,70 +125,87 @@ fun MonitorScreen(c: MonitorController) {
     // CA-05: hidden controls can't hold focus; park it on the root so any D-pad key reaches onPreviewKeyEvent.
     LaunchedEffect(overlay) { if (!overlay) rootFocus.requestFocus() }
     BackHandler(enabled = panel && streaming) { panel = false; restoreFocus = true }
-    // CA-05: closing the panel from inside it hands focus back to "Ajustes" (composed again in this same frame).
+    // CA-05: closing the panel from inside it hands focus back to what opened it (composed again in this same frame).
     LaunchedEffect(restoreFocus) {
         if (restoreFocus) { settingsFocus.requestFocus(); restoreFocus = false }
     }
-    LaunchedEffect(s.notice) {
-        // Errors stay until dismissed; informative notices auto-hide.
-        if (s.notice != null && !s.notice.isError) { delay(Tokens.OverlayTimeoutMs); c.dismissNotice() }
-    }
+    val touch = { touchedAt = SystemClock.elapsedRealtime() }
+    val togglePanel = { panel = !panel; touch() }
+    val openLast = { s.lastRecording?.let { openVideo(context, it) }; Unit }
 
     BoxWithConstraints(
         Modifier
             .fillMaxSize()
             .background(Tokens.Bg)
-            .onPreviewKeyEvent { overlay = true; touchedAt = SystemClock.elapsedRealtime(); false }
+            .onPreviewKeyEvent { overlay = true; touch(); false }
             .focusRequester(rootFocus)
             .focusable()
             .pointerInput(Unit) { detectTapGestures { overlay = !overlay; if (!overlay) panel = false } },
     ) {
         val compact = maxWidth < Tokens.CompactBreakpoint
         val sheetMaxHeight = maxHeight * Tokens.SheetMaxHeightFraction
+        val controls = overlay && streaming
+        val enter = fadeIn(tween(Tokens.FadeInMs, easing = Tokens.FadeInEasing))
+        val exit = fadeOut(tween(Tokens.FadeOutMs))
         VideoSurface(c.renderer)
         if (!streaming) EmptyState(s.connection)
 
-        AnimatedVisibility(
-            visible = overlay || !streaming,
-            enter = fadeIn(tween(Tokens.FadeMs)),
-            exit = fadeOut(tween(Tokens.FadeMs)),
-        ) {
-            Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(Tokens.Lg)) {
-                // Wide layout: keep pill and buttons clear of the side panel.
-                val clearPanel = if (panel && !compact) Modifier.padding(end = Tokens.SidePanelWidth + Tokens.Lg) else Modifier
-                Column(Modifier.align(Alignment.TopCenter).then(clearPanel), horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(Tokens.Sm)) {
-                    if (streaming) StatusPill(s, compact)
-                    s.notice?.let { NoticeCard(it, s.noticeDetail, c::dismissNotice) }
-                }
-                if (streaming && !(panel && compact)) {
-                    Row(
-                        Modifier.align(if (compact) Alignment.BottomCenter else Alignment.BottomEnd).then(clearPanel),
-                        horizontalArrangement = Arrangement.spacedBy(Tokens.Lg),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        RoundButton(
-                            "Ajustes",
-                            onClick = { panel = !panel; touchedAt = SystemClock.elapsedRealtime() },
-                            modifier = Modifier.focusRequester(settingsFocus),
-                        ) {
-                            Icon(Icons.Filled.Settings, contentDescription = null, tint = Tokens.TextPrimary)
-                        }
-                        RecordButton(s.recording, enabled = streaming) { c.toggleRecording() }
-                        if (s.recording) Pill { RecordingTimer(s.recordingSince) }
+        // §3.1: phone footer sits on a 60 % → 0 black scrim.
+        AnimatedVisibility(controls && compact && !panel, Modifier.align(Alignment.BottomCenter), enter = enter, exit = exit) {
+            Box(Modifier.fillMaxWidth().height(Tokens.ScrimHeight).background(Tokens.Scrim))
+        }
+
+        val margin = if (compact) Tokens.MarginCompact else Tokens.MarginWide
+        Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(start = margin, end = margin, bottom = margin)) {
+            // Wide layout: keep pill, notices and buttons clear of the side panel.
+            val clearPanel = if (panel && !compact) Modifier.padding(end = Tokens.SidePanelWidth + margin) else Modifier
+            Column(
+                Modifier.align(Alignment.TopCenter).then(clearPanel).padding(top = if (compact) Tokens.PillTopCompact else Tokens.PillTopWide),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(Tokens.Sm),
+            ) {
+                AnimatedVisibility(controls, enter = enter, exit = exit) { StatusPill(s, compact) }
+                // §4.2: notices stay visible with the controls hidden.
+                s.notices.forEach { item ->
+                    key(item.id) {
+                        val open = if (item.notice == Notice.RECORDING_SAVED && s.lastRecording != null) openLast else null
+                        NoticeCard(item, open) { c.dismissNotice(item.id) }
                     }
                 }
-                if (panel && streaming) {
-                    val panelModifier = if (compact) {
-                        Modifier.align(Alignment.BottomCenter).fillMaxWidth().heightIn(max = sheetMaxHeight)
-                    } else {
-                        Modifier.align(Alignment.CenterEnd).width(Tokens.SidePanelWidth).fillMaxHeight()
-                    }
-                    SettingsPanel(s, c, panelModifier.pointerInput(Unit) { detectTapGestures { } }) { panel = false; restoreFocus = true }
+            }
+            val bottom = when {
+                compact -> Alignment.BottomCenter
+                tv -> Alignment.BottomCenter
+                else -> Alignment.BottomEnd
+            }
+            AnimatedVisibility(
+                controls && !(panel && (compact || tv)), // the sheet covers the phone footer; TV hides its bar (§4.13)
+                Modifier.align(bottom).then(clearPanel),
+                enter = enter,
+                exit = exit,
+            ) {
+                when {
+                    tv -> TvBar(s, tvOpenedFrom, settingsFocus, c::toggleRecording) { index -> tvOpenedFrom = index; panel = true; touch() }
+                    compact -> PhoneControls(s, settingsFocus, togglePanel, c::toggleRecording, openLast)
+                    else -> WideControls(s, settingsFocus, togglePanel, c::toggleRecording, openLast)
                 }
+            }
+            if (panel && streaming) {
+                val panelModifier = if (compact) {
+                    Modifier.align(Alignment.BottomCenter).fillMaxWidth().heightIn(max = sheetMaxHeight)
+                } else {
+                    Modifier.align(Alignment.CenterEnd).width(Tokens.SidePanelWidth).fillMaxHeight()
+                }
+                SettingsPanel(s, c, panelModifier.pointerInput(Unit) { detectTapGestures { } }) { panel = false; restoreFocus = true }
             }
         }
     }
+}
+
+/** §4.5: hands the saved file to the gallery/player. Our own MediaStore Uri, read grant only. */
+private fun openVideo(context: Context, uri: Uri) {
+    val intent = Intent(Intent.ACTION_VIEW).setDataAndType(uri, "video/mp4").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    try { context.startActivity(intent) } catch (e: ActivityNotFoundException) { } // no player installed: nothing to do
 }
 
 @Composable
@@ -184,23 +223,248 @@ private fun VideoSurface(renderer: FrameRenderer) = AndroidView(
     },
 )
 
+// ---- overlay controls (§4.1–4.5, §5) ---------------------------------------------------------
+
 @Composable
-private fun StatusPill(s: UiState, compact: Boolean) = Pill {
-    PulsingDot(if (s.recording) Tokens.Record else Tokens.Live, pulsing = s.recording)
-    Text("${s.mode?.label ?: ""} · ${if (s.appliedFps > 0) s.appliedFps else s.fps} fps", style = Type.Body)
-    if (!compact) Text("${s.measuredFps} fps reais", style = Type.Caption)
+private fun SettingsButton(focus: FocusRequester, onClick: () -> Unit) = RoundButton("Ajustes", onClick, Modifier.focusRequester(focus)) {
+    Icon(AppIcons.Tune, contentDescription = null, tint = Tokens.Text)
+}
+
+/** Phone portrait: timer above a footer of Ajustes · Gravar · Última. */
+@Composable
+private fun PhoneControls(s: UiState, settingsFocus: FocusRequester, onSettings: () -> Unit, onRecord: () -> Unit, onOpenLast: () -> Unit) = Column(
+    Modifier.fillMaxWidth(),
+    horizontalAlignment = Alignment.CenterHorizontally,
+    verticalArrangement = Arrangement.spacedBy(Tokens.Md),
+) {
+    if (s.recording) RecordingTimer(s, wide = false)
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+        SettingsButton(settingsFocus, onSettings)
+        RecordButton(s.recording, s.saving, enabled = true, onClick = onRecord)
+        s.lastRecording?.let { LastRecordingButton(it, onOpenLast) } ?: Spacer(Modifier.size(Tokens.Thumbnail)) // keeps Gravar centered
+    }
+}
+
+/** Landscape / tablet: bottom-right row [timer] · [última] · Ajustes · Gravar. */
+@Composable
+private fun WideControls(s: UiState, settingsFocus: FocusRequester, onSettings: () -> Unit, onRecord: () -> Unit, onOpenLast: () -> Unit) = Row(
+    horizontalArrangement = Arrangement.spacedBy(Tokens.Lg),
+    verticalAlignment = Alignment.CenterVertically,
+) {
+    if (s.recording) RecordingTimer(s, wide = true)
+    s.lastRecording?.let { LastRecordingButton(it, onOpenLast) }
+    SettingsButton(settingsFocus, onSettings)
+    RecordButton(s.recording, s.saving, enabled = true, onClick = onRecord)
 }
 
 @Composable
-private fun RecordingTimer(since: Long) {
+private fun RecordingTimer(s: UiState, wide: Boolean) {
+    val secs = elapsedSeconds(s.recordingSince)
+    val shape = RoundedCornerShape(Tokens.RadiusCard)
+    Column(
+        Modifier.clip(shape).background(Tokens.Surface).border(Tokens.Stroke, Tokens.Border, shape)
+            .padding(horizontal = Tokens.Lg, vertical = Tokens.Sm),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(elapsedText(secs), style = if (wide) Type.MetricWide else Type.Metric)
+        Text(spaceLeftText(s.recordingSecondsLeft - secs), style = Type.Caption)
+    }
+}
+
+@Composable
+private fun elapsedSeconds(since: Long): Long {
     var now by remember { mutableLongStateOf(SystemClock.elapsedRealtime()) }
     LaunchedEffect(since) { while (true) { now = SystemClock.elapsedRealtime(); delay(Tokens.TimerTickMs) } }
-    val secs = ((now - since) / 1000).coerceAtLeast(0)
-    Text("%02d:%02d".format(secs / 60, secs % 60), style = Type.Metric)
+    return ((now - since) / 1000).coerceAtLeast(0)
 }
 
+internal fun elapsedText(secs: Long) = "%02d:%02d".format(secs / 60, secs % 60)
+
+/** §4.4 "Espaço para ~4 h 50 min" under the timer. */
+internal fun spaceLeftText(seconds: Long): String {
+    val minutes = seconds.coerceAtLeast(0) / 60
+    return when {
+        minutes < 1 -> "Espaço para menos de 1 min"
+        minutes < 60 -> "Espaço para ~$minutes min"
+        else -> "Espaço para ~${minutes / 60} h ${minutes % 60} min"
+    }
+}
+
+/** Lit bars (0..3) of the pill's sound meter for a linear peak level. */
+internal fun meterBars(level: Float): Int = when {
+    level > LOUD -> 3
+    level > AUDIBLE -> 2
+    level > Tokens.SilenceLevel -> 1
+    else -> 0
+}
+
+private const val AUDIBLE = 0.1f // ≈ -20 dBFS
+private const val LOUD = 0.4f // ≈ -8 dBFS
+
+private fun healthColor(h: SignalHealth) = when (h) {
+    SignalHealth.GOOD -> Tokens.Mint
+    SignalHealth.UNSTABLE -> Tokens.Yellow
+    SignalHealth.POOR -> Tokens.Red
+}
+
+private fun healthName(h: SignalHealth?) = when (h) {
+    SignalHealth.GOOD -> "boa"
+    SignalHealth.UNSTABLE -> "instável"
+    SignalHealth.POOR -> "ruim"
+    null -> "medindo"
+}
+
+/** §4.1: dot · mode · [sem compressão] | health bars · [fps reais] | sound. Compact (< 600dp) drops the tag and real fps. */
 @Composable
-private fun EmptyState(connection: Connection) = Box(Modifier.fillMaxSize().padding(Tokens.Xl), contentAlignment = Alignment.Center) {
+private fun StatusPill(s: UiState, compact: Boolean) = Pill {
+    PulsingDot(if (s.recording) Tokens.Red else Tokens.Mint, pulsing = s.recording)
+    val fps = if (s.appliedFps > 0) s.appliedFps else s.fps
+    val mode = s.mode
+    Text(if (compact) "${mode?.height ?: 0}p · $fps" else "${mode?.label.orEmpty()} · $fps fps", style = Type.Body, maxLines = 1)
+    if (!compact && mode?.format == VideoFormat.YUY2) {
+        Text(
+            "sem compressão", style = Type.Caption, maxLines = 1,
+            modifier = Modifier.clip(RoundedCornerShape(Tokens.RadiusTag)).background(Tokens.Surface2).padding(horizontal = Tokens.Sm),
+        )
+    }
+    PillDivider()
+    val health = signalHealth(s.measuredFps, fps)
+    val color = health?.let(::healthColor) ?: Tokens.TextSecondary
+    LevelBars(
+        HEALTH_BARS, health?.bars ?: 0, color,
+        Modifier.semantics { contentDescription = "Saúde do sinal"; stateDescription = healthName(health) },
+    )
+    if (!compact && health != null) {
+        Text("${s.measuredFps} fps reais", style = Type.Caption.copy(color = if (health == SignalHealth.GOOD) Tokens.TextSecondary else color), maxLines = 1)
+    }
+    PillDivider()
+    if (s.audio == AudioMonitor.Result.STARTED) {
+        Icon(AppIcons.VolumeUp, contentDescription = null, tint = Tokens.Text, modifier = Modifier.size(Tokens.IconSmall))
+        LevelBars(SOUND_BARS, meterBars(s.audioLevel), Tokens.Mint, Modifier.semantics { contentDescription = "Nível do som" })
+    } else {
+        Icon(AppIcons.VolumeOff, contentDescription = "Som da placa desligado", tint = Tokens.TextSecondary, modifier = Modifier.size(Tokens.IconSmall))
+    }
+}
+
+private const val HEALTH_BARS = 4
+private const val SOUND_BARS = 3
+
+@Composable
+private fun PillDivider() = Box(Modifier.width(Tokens.Stroke).height(Tokens.Divider).background(Tokens.Border))
+
+// ---- TV (§4.13) --------------------------------------------------------------------------------
+
+/** Gravar · Qualidade · Tela · Som · Ajustes. OK on Gravar records/stops; on the others it opens the panel. */
+@Composable
+private fun TvBar(s: UiState, focusIndex: Int, focus: FocusRequester, onRecord: () -> Unit, onOpenPanel: (Int) -> Unit) {
+    val shape = RoundedCornerShape(Tokens.RadiusSheet)
+    Row(
+        Modifier.clip(shape).background(Tokens.SurfaceTvBar).border(Tokens.Stroke, Tokens.Border, shape).padding(Tokens.Sm),
+        horizontalArrangement = Arrangement.spacedBy(Tokens.Xs),
+    ) {
+        fun at(index: Int) = if (index == focusIndex) Modifier.focusRequester(focus) else Modifier
+        val fps = if (s.appliedFps > 0) s.appliedFps else s.fps
+        TvBlock(
+            if (s.recording) "Parar" else "Gravar",
+            if (s.recording) elapsedText(elapsedSeconds(s.recordingSince)) else "Pronto",
+            at(0), enabled = !s.saving, onClick = onRecord,
+        ) {
+            val glyph = if (s.recording) RoundedCornerShape(Tokens.RecordSquareRadius) else CircleShape
+            Box(Modifier.size(Tokens.IconSmall).clip(glyph).background(Tokens.Red))
+        }
+        TvBlock("Qualidade", "${s.mode?.height ?: 0}p · $fps", at(1), onClick = { onOpenPanel(1) }) { BlockIcon(AppIcons.Hd) }
+        TvBlock("Tela", scaleLabel(s.scale), at(2), onClick = { onOpenPanel(2) }) { BlockIcon(AppIcons.AspectRatio) }
+        TvBlock(
+            "Som", if (s.audioOn) "${(s.volume * PERCENT).roundToInt()}%" else "Desligado", at(3), onClick = { onOpenPanel(3) },
+        ) { BlockIcon(if (s.audioOn) AppIcons.VolumeUp else AppIcons.VolumeOff) }
+        TvBlock("Ajustes", "Abrir", at(TV_SETTINGS_BLOCK), onClick = { onOpenPanel(TV_SETTINGS_BLOCK) }) { BlockIcon(AppIcons.Tune) }
+    }
+}
+
+private const val PERCENT = 100
+
+@Composable
+private fun BlockIcon(icon: ImageVector) = Icon(icon, contentDescription = null, tint = Tokens.Text, modifier = Modifier.size(Tokens.Icon))
+
+@Composable
+private fun TvBlock(
+    label: String,
+    value: String,
+    modifier: Modifier,
+    enabled: Boolean = true,
+    onClick: () -> Unit,
+    icon: @Composable () -> Unit,
+) {
+    val interaction = remember { MutableInteractionSource() }
+    val shape = RoundedCornerShape(Tokens.RadiusCard)
+    Column(
+        modifier
+            .defaultMinSize(minWidth = Tokens.TvBlockMinWidth, minHeight = Tokens.TvBlockMinHeight)
+            .then(focusRing(interaction, shape))
+            .clip(shape)
+            .clickable(enabled = enabled, interactionSource = interaction, indication = null, role = Role.Button, onClick = onClick) // merges label + value
+            .padding(horizontal = Tokens.Md, vertical = Tokens.Sm),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(Tokens.Xs),
+    ) {
+        icon()
+        Text(label.uppercase(), style = Type.BlockLabel, maxLines = 1)
+        Text(value, style = Type.BlockValue, maxLines = 1)
+    }
+}
+
+// ---- notices (§4.2, §7.5) ----------------------------------------------------------------------
+
+private fun noticeContent(notice: Notice): Pair<String, Color> = when (notice) {
+    Notice.RECORDING_SAVED -> "Gravação salva em Filmes/ScreenMirror" to Tokens.Mint
+    Notice.RECORDING_FAILED -> "Não foi possível gravar nesta resolução" to Tokens.Red
+    Notice.LOW_STORAGE -> "Pouco espaço livre. A gravação precisa de pelo menos 500 MB." to Tokens.Yellow
+    Notice.SIGNAL_LOST -> "Sinal perdido. Confira o cabo HDMI." to Tokens.Yellow
+    Notice.NO_SUPPORTED_FORMAT -> "A placa usa um formato de vídeo que ainda não é suportado" to Tokens.Yellow
+    Notice.OPEN_FAILED -> "Não foi possível abrir a placa. Desconecte e conecte de novo." to Tokens.Red
+    Notice.MODE_FAILED -> "A placa recusou essa resolução. Voltamos para a anterior." to Tokens.Yellow
+    Notice.PERMISSION_DENIED -> "Permissão negada. Desconecte e conecte a placa para tentar de novo." to Tokens.Yellow
+    Notice.FPS_ADJUSTED -> "A placa não aceitou essa taxa de quadros" to Tokens.Yellow
+}
+
+/** Errors wait for ✕; the rest leave after 4 s. [onOpen] adds the "Abrir" action (saved recording). */
+@Composable
+private fun NoticeCard(item: NoticeItem, onOpen: (() -> Unit)?, onDismiss: () -> Unit) {
+    val error = item.notice.isError
+    if (!error) LaunchedEffect(item.id) { delay(Tokens.NoticeTimeoutMs); onDismiss() }
+    val (text, color) = noticeContent(item.notice)
+    val shape = RoundedCornerShape(Tokens.RadiusCard)
+    val hasAction = onOpen != null || error
+    Row(
+        Modifier
+            .widthIn(max = Tokens.NoticeMaxWidth)
+            .defaultMinSize(minHeight = Tokens.Touch)
+            .clip(shape)
+            .background(Tokens.Surface)
+            .border(Tokens.Stroke, Tokens.Border, shape)
+            .semantics { liveRegion = LiveRegionMode.Polite }
+            .padding(start = Tokens.Lg, end = if (hasAction) Tokens.Xs else Tokens.Lg, top = Tokens.Sm, bottom = Tokens.Sm),
+        horizontalArrangement = Arrangement.spacedBy(Tokens.Md),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.size(Tokens.NoticeDot).clip(CircleShape).background(color))
+        Column(Modifier.weight(1f, fill = false)) {
+            Text(text, style = Type.Body)
+            item.detail?.let { Text(it, style = Type.Technical, maxLines = 2, overflow = TextOverflow.Ellipsis) }
+        }
+        onOpen?.let { TextAction("Abrir", Tokens.Mint, it) }
+        if (error) {
+            RoundButton("Dispensar", onDismiss, size = Tokens.Touch) {
+                Icon(Icons.Filled.Close, contentDescription = null, tint = Tokens.Text, modifier = Modifier.size(Tokens.IconSmall))
+            }
+        }
+    }
+}
+
+// ---- empty state / settings (DS-2 redesigns both) ---------------------------------------------
+
+@Composable
+private fun EmptyState(connection: Connection) = Box(Modifier.fillMaxSize().padding(Tokens.Xxl), contentAlignment = Alignment.Center) {
     GlassCard(Modifier.widthIn(max = Tokens.SidePanelWidth)) {
         val (title, body) = when (connection) {
             Connection.WAITING_PERMISSION -> "Permita o acesso à placa" to "Aceite o pedido de permissão USB para exibir o sinal."
@@ -213,34 +477,9 @@ private fun EmptyState(connection: Connection) = Box(Modifier.fillMaxSize().padd
     }
 }
 
-@Composable
-private fun NoticeCard(notice: Notice, detail: String?, onDismiss: () -> Unit) {
-    val (text, color) = when (notice) {
-        Notice.RECORDING_SAVED -> "Gravação salva em Filmes/ScreenMirror" to Tokens.Live
-        Notice.RECORDING_FAILED -> "Não foi possível gravar nesta resolução" to Tokens.Record
-        Notice.LOW_STORAGE -> "Pouco espaço livre (mínimo 500 MB)" to Tokens.Warning
-        Notice.SIGNAL_LOST -> "Sinal perdido" to Tokens.Warning
-        Notice.NO_SUPPORTED_FORMAT -> "A placa usa um formato de vídeo ainda não suportado" to Tokens.Warning
-        Notice.OPEN_FAILED -> "Não foi possível abrir a placa" to Tokens.Record
-        Notice.MODE_FAILED -> "A placa recusou essa resolução/fps" to Tokens.Warning
-        Notice.PERMISSION_DENIED -> "Permissão negada — reconecte a placa para tentar de novo" to Tokens.Warning
-        Notice.FPS_ADJUSTED -> "A placa não aceitou essa taxa de quadros" to Tokens.Warning
-    }
-    val interaction = remember { MutableInteractionSource() }
-    Pill(
-        Modifier
-            .widthIn(max = Tokens.SidePanelWidth)
-            .defaultMinSize(minHeight = Tokens.Touch)
-            .then(focusRing(interaction, RoundedCornerShape(Tokens.RadiusChip))) // border draws over the Pill's own fill
-            .clickable(interactionSource = interaction, indication = null, role = Role.Button, onClickLabel = "Dispensar", onClick = onDismiss),
-    ) {
-        PulsingDot(color, pulsing = false)
-        Column {
-            Text(text, style = Type.Body)
-            detail?.let { Text(it, style = Type.Caption, maxLines = 2, overflow = TextOverflow.Ellipsis) }
-        }
-    }
-}
+private val scaleOptions = listOf(ScaleMode.FIT to "Ajustar", ScaleMode.FILL to "Preencher", ScaleMode.STRETCH to "Esticar", ScaleMode.ORIGINAL to "1:1")
+
+private fun scaleLabel(mode: ScaleMode) = scaleOptions.first { it.first == mode }.second
 
 @Composable
 private fun SettingsPanel(s: UiState, c: MonitorController, modifier: Modifier, onClose: () -> Unit) {
@@ -252,11 +491,11 @@ private fun SettingsPanel(s: UiState, c: MonitorController, modifier: Modifier, 
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Ajustes", style = Type.Title, modifier = Modifier.weight(1f))
             RoundButton("Fechar ajustes", onClick = onClose, modifier = Modifier.focusRequester(firstControl)) {
-                Icon(Icons.Filled.Close, contentDescription = null, tint = Tokens.TextPrimary)
+                Icon(Icons.Filled.Close, contentDescription = null, tint = Tokens.Text)
             }
         }
         val locked = s.recording // RN-04
-        if (locked) Text("Pare a gravação para alterar resolução, fps ou áudio", style = Type.Caption.copy(color = Tokens.Warning))
+        if (locked) Text("Pare a gravação para alterar resolução, fps ou áudio", style = Type.Caption.copy(color = Tokens.Yellow))
 
         SectionLabel("Resolução")
         ChipRow {
@@ -285,8 +524,7 @@ private fun SettingsPanel(s: UiState, c: MonitorController, modifier: Modifier, 
 
         SectionLabel("Tela")
         ChipRow {
-            listOf(ScaleMode.FIT to "Ajustar", ScaleMode.FILL to "Preencher", ScaleMode.STRETCH to "Esticar", ScaleMode.ORIGINAL to "1:1")
-                .forEach { (mode, label) -> OptionChip(label, selected = s.scale == mode) { c.setScale(mode) } }
+            scaleOptions.forEach { (mode, label) -> OptionChip(label, selected = s.scale == mode) { c.setScale(mode) } }
         }
 
         SectionLabel("Áudio")
@@ -309,18 +547,18 @@ private fun SettingsPanel(s: UiState, c: MonitorController, modifier: Modifier, 
                 checked = s.audioOn,
                 onCheckedChange = null,
                 enabled = !locked,
-                colors = SwitchDefaults.colors(checkedTrackColor = Tokens.Accent, checkedThumbColor = Tokens.TextPrimary),
+                colors = SwitchDefaults.colors(checkedTrackColor = Tokens.Violet, checkedThumbColor = Tokens.Text),
             )
         }
-        audioStatus(s.audio)?.let { Text(it, style = Type.Caption.copy(color = Tokens.Warning)) }
-        if (s.audioOn && s.audio != AudioMonitor.Result.STARTED) s.audioError?.let { Text(it, style = Type.Caption) } // for bug reports
+        audioStatus(s.audio)?.let { Text(it, style = Type.Caption.copy(color = Tokens.Yellow)) }
+        if (s.audioOn && s.audio != AudioMonitor.Result.STARTED) s.audioError?.let { Text(it, style = Type.Technical) } // for bug reports
         if (s.audio == AudioMonitor.Result.STARTED) AudioLevel(s.audioInput, s.audioLevel)
         val sliderInteraction = remember { MutableInteractionSource() }
         Slider(
             value = s.volume,
             onValueChange = c::setVolume,
             enabled = s.audioOn,
-            colors = SliderDefaults.colors(thumbColor = Tokens.AccentAlt, activeTrackColor = Tokens.Accent),
+            colors = SliderDefaults.colors(thumbColor = Tokens.Mint, activeTrackColor = Tokens.Violet),
             interactionSource = sliderInteraction,
             modifier = Modifier.then(focusRing(sliderInteraction, RoundedCornerShape(Tokens.RadiusChip)))
                 .semantics { contentDescription = "Volume" },
@@ -366,11 +604,11 @@ private fun AudioLevel(input: String?, level: Float) {
     Text(text, style = Type.Caption)
     Box(
         Modifier.fillMaxWidth().height(Tokens.MeterHeight).clip(RoundedCornerShape(Tokens.MeterHeight))
-            .background(Tokens.SurfaceStroke),
+            .background(Tokens.Border),
     ) {
         Box(
             Modifier.fillMaxWidth(level.coerceIn(0f, 1f)).height(Tokens.MeterHeight)
-                .clip(RoundedCornerShape(Tokens.MeterHeight)).background(Tokens.Gradient),
+                .clip(RoundedCornerShape(Tokens.MeterHeight)).background(Tokens.GradientSignal),
         )
     }
 }
