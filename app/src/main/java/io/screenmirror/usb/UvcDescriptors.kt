@@ -80,8 +80,8 @@ object UvcDescriptors {
                 CS_INTERFACE -> if (inVideoStreaming && len >= 3) when (d.u8(2)) {
                     VS_INPUT_HEADER -> if (len >= 7) endpoint = d.u8(6)
                     VS_FORMAT_MJPEG -> if (len >= 4) { format = VideoFormat.MJPEG; formatIndex = d.u8(3) }
-                    VS_FORMAT_UNCOMPRESSED, VS_FORMAT_FRAME_BASED ->
-                        if (len >= 4) { format = VideoFormat.UNSUPPORTED; formatIndex = d.u8(3) }
+                    VS_FORMAT_UNCOMPRESSED -> if (len >= 4) { format = uncompressedFormat(d); formatIndex = d.u8(3) }
+                    VS_FORMAT_FRAME_BASED -> if (len >= 4) { format = VideoFormat.UNSUPPORTED; formatIndex = d.u8(3) }
                     VS_FRAME_MJPEG, VS_FRAME_UNCOMPRESSED -> frame(d, format, formatIndex)?.let { modes += it }
                     VS_FRAME_FRAME_BASED -> if (len >= 9) modes += VideoMode(
                         VideoFormat.UNSUPPORTED, formatIndex, d.u8(3), d.u16(5), d.u16(7), emptyList(), 0,
@@ -92,6 +92,15 @@ object UvcDescriptors {
         if (streaming < 0 || endpoint < 0) return null
         return UvcInfo(control, streaming, endpoint, iso, alts, modes)
     }
+
+    /** YUY2 media subtype GUID {32595559-0000-0010-8000-00AA00389B71} as stored on the wire (little-endian fields). */
+    private val GUID_YUY2 = byteArrayOf(
+        0x59, 0x55, 0x59, 0x32, 0x00, 0x00, 0x10, 0x00, 0x80.toByte(), 0x00, 0x00, 0xAA.toByte(), 0x00, 0x38, 0x9B.toByte(), 0x71,
+    )
+
+    /** guidFormat lives at offset 5 (16 bytes); only YUY2 is decoded (RN-02), NV12 & co. stay unsupported. */
+    private fun uncompressedFormat(d: ByteArray): VideoFormat =
+        if (d.size >= 21 && d.copyOfRange(5, 21).contentEquals(GUID_YUY2)) VideoFormat.YUY2 else VideoFormat.UNSUPPORTED
 
     /** VS_FRAME_MJPEG / VS_FRAME_UNCOMPRESSED share this layout (UVC 1.5 §3.9.2.6 / payload specs). */
     private fun frame(d: ByteArray, format: VideoFormat, formatIndex: Int): VideoMode? {

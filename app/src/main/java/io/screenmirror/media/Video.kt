@@ -7,6 +7,8 @@ import android.graphics.RectF
 import android.os.SystemClock
 import android.view.Surface
 import io.screenmirror.domain.ScaleMode
+import io.screenmirror.domain.VideoFormat
+import io.screenmirror.domain.VideoMode
 import io.screenmirror.domain.scaleBounds
 import io.screenmirror.usb.UvcNative
 
@@ -43,8 +45,8 @@ class FrameRenderer(private val background: Int) {
 }
 
 /**
- * Pulls MJPEG frames from the native stream, decodes them into a reused Bitmap
- * (system libjpeg-turbo) and fans them out to the preview and the recorder.
+ * Pulls frames from the native stream into a reused Bitmap — MJPEG via the system libjpeg-turbo,
+ * YUY2 via [yuy2ToArgb] (RN-02) — and fans them out to the preview and the recorder.
  */
 class VideoPipeline(
     private val renderer: FrameRenderer,
@@ -59,10 +61,16 @@ class VideoPipeline(
      * Caller must call [stop] BEFORE starting the native stream: stop() also stops the native side,
      * so calling it here would kill the stream that was just started ("sinal perdido" on every connect).
      */
-    fun start(maxFrameBytes: Int) {
+    fun start(mode: VideoMode, maxFrameBytes: Int) {
         check(thread == null) { "VideoPipeline already running" }
+        if (mode.format == VideoFormat.YUY2) {
+            // Hostile descriptor sizes must fail here, not as an OOM or as silently dropped frames (S-02).
+            require(mode.width % 2 == 0 && mode.width.toLong() * mode.height * 2 in 1..maxFrameBytes) {
+                "YUY2 ${mode.label} does not fit $maxFrameBytes bytes"
+            }
+        }
         running = true
-        thread = Thread({ loop(maxFrameBytes) }, "video-decode").apply { start() }
+        thread = Thread({ loop(mode, maxFrameBytes) }, "video-decode").apply { start() }
     }
 
     /** Stops the native stream too; `running` is cleared first so the loop doesn't report signal loss. */
@@ -73,9 +81,13 @@ class VideoPipeline(
         thread = null
     }
 
-    private fun loop(maxFrameBytes: Int) {
+    private fun loop(mode: VideoMode, maxFrameBytes: Int) {
         val buf = ByteArray(maxFrameBytes)
         val opts = BitmapFactory.Options().apply { inMutable = true; inPreferredConfig = Bitmap.Config.ARGB_8888 }
+        val yuy2 = mode.format == VideoFormat.YUY2
+        val (w, h) = mode.width to mode.height
+        val pixels = if (yuy2) IntArray(w * h) else null
+        val rgb = if (yuy2) Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888) else null
         var frames = 0
         var windowStart = SystemClock.elapsedRealtime()
         while (running) {
@@ -85,8 +97,12 @@ class VideoPipeline(
                 break
             }
             if (n <= 0) continue
-            val bitmap = decode(buf, n, opts) ?: continue // corrupt JPEG: skip frame
-            opts.inBitmap = bitmap
+            val bitmap = if (pixels != null && rgb != null) {
+                if (!yuy2ToArgb(buf, n, w, h, pixels)) continue // short frame: skip
+                rgb.apply { setPixels(pixels, 0, w, 0, 0, w, h) }
+            } else {
+                decode(buf, n, opts)?.also { opts.inBitmap = it } ?: continue // corrupt JPEG: skip frame
+            }
             renderer.draw(bitmap)
             recorder?.drawFrame(bitmap)
             frames++

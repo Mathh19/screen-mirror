@@ -18,7 +18,8 @@ A API Java `UsbDeviceConnection` só faz control/bulk/interrupt — **isócrono 
 - **Rust** (`native/`): só o que a plataforma não faz — fila de URBs isócronos/bulk via `usbfs`, parse do cabeçalho
   de payload UVC e montagem de quadros com limite de memória. Crates: `jni`, `libc` (mantidos, amplamente usados).
 - **Kotlin** (`app/`): permissões, descritores, negociação probe/commit (control transfer pela API oficial),
-  decodificação MJPEG com `BitmapFactory` (libjpeg-turbo do sistema), render, áudio, gravação, UI.
+  decodificação MJPEG com `BitmapFactory` (libjpeg-turbo do sistema) e YUY2→ARGB em Kotlin (`media/Yuy2.kt`,
+  `IntArray` + `Bitmap` reutilizados), render, áudio, gravação, UI.
 
 ## ADR-002 — Áudio pela pilha nativa do Android
 O kernel do Android já expõe a interface de áudio (UAC) da placa como `AudioDeviceInfo.TYPE_USB_DEVICE`.
@@ -56,7 +57,7 @@ de propósito: revise a licença nova e atualize o hash em `app/build.gradle.kts
 ui/       Compose: MonitorScreen, Theme (tokens do design system)      → depende de app/, domain/
 app/      MonitorController: orquestra casos de uso, estado observável  → depende de usb/, media/, domain/
 usb/      UvcDescriptors (parser puro), UvcCamera (probe/commit/stream), UvcNative (JNI)
-media/    FrameRenderer, AudioMonitor, Recorder
+media/    FrameRenderer, VideoPipeline (MJPEG/YUY2), AudioMonitor, Recorder
 domain/   modelos e regras puras (VideoMode, ScaleMode, seleção de modo RN-03, alt setting)
 native/   Rust: usbfs URB loop + montagem de quadros UVC
 ```
@@ -67,6 +68,7 @@ Regras de dependência: `domain` não importa Android. `usb`/`media` não conhec
 [placa] ─iso URBs─▶ Rust thread "uvc-stream" ─quadro completo (slot "último quadro", descarta antigos)─┐
                                                                                                      ▼
                                 Kotlin thread "decode": nextFrame() → BitmapFactory(inBitmap) → drawBitmap
+                                  (YUY2: yuy2ToArgb → IntArray → Bitmap.setPixels, ambos reutilizados) ┤
                                                                        ├─▶ SurfaceView (preview)
                                                                        └─▶ encoder Surface (se gravando)
 [placa áudio] → AudioRecord thread "audio" → AudioTrack (+ tee PCM → encoder AAC se gravando)

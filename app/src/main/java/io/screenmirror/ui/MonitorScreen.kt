@@ -219,7 +219,7 @@ private fun NoticeCard(notice: Notice, detail: String?, onDismiss: () -> Unit) {
         Notice.RECORDING_FAILED -> "Não foi possível gravar nesta resolução" to Tokens.Record
         Notice.LOW_STORAGE -> "Pouco espaço livre (mínimo 500 MB)" to Tokens.Warning
         Notice.SIGNAL_LOST -> "Sinal perdido" to Tokens.Warning
-        Notice.NO_SUPPORTED_FORMAT -> "A placa não oferece MJPEG — formato ainda não suportado" to Tokens.Warning
+        Notice.NO_SUPPORTED_FORMAT -> "A placa não oferece MJPEG nem YUY2 — formato ainda não suportado" to Tokens.Warning
         Notice.OPEN_FAILED -> "Não foi possível abrir a placa" to Tokens.Record
         Notice.MODE_FAILED -> "A placa recusou essa resolução/fps" to Tokens.Warning
         Notice.PERMISSION_DENIED -> "Permissão negada — reconecte a placa para tentar de novo" to Tokens.Warning
@@ -259,10 +259,18 @@ private fun SettingsPanel(s: UiState, c: MonitorController, modifier: Modifier, 
 
         SectionLabel("Resolução")
         ChipRow {
-            s.modes.sortedWith(compareByDescending<VideoMode> { it.supported }.thenByDescending { it.width * it.height })
-                .distinctBy { it.label to it.supported }
+            val usable = s.modes.filter { it.supported }
+            s.modes.sortedWith(
+                compareByDescending<VideoMode> { it.supported }.thenByDescending { it.width * it.height }.thenBy { it.format },
+            ) // RN-02: MJPEG before YUY2 at the same size
+                .distinctBy { Triple(it.label, it.supported, if (it.supported) it.format else null) }
                 .forEach { m ->
-                    val label = if (m.supported) m.label else "${m.label} · não suportado"
+                    val bothFormats = m.supported && usable.any { it.label == m.label && it.format != m.format }
+                    val label = when {
+                        !m.supported -> "${m.label} · não suportado"
+                        bothFormats -> "${m.label} · ${m.format}"
+                        else -> m.label
+                    }
                     OptionChip(label, selected = m == s.mode, enabled = m.supported && !locked) { c.selectMode(m) }
                 }
         }

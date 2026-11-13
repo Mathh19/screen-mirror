@@ -1,7 +1,9 @@
 package io.screenmirror.domain
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class DomainTest {
@@ -10,7 +12,8 @@ class DomainTest {
 
     private val p1080 = mjpeg(1920, 1080, 30, 60)
     private val p720 = mjpeg(1280, 720, 30, 60)
-    private val yuy2 = VideoMode(VideoFormat.UNSUPPORTED, 2, 1, 3840, 2160, listOf(333_333), 0)
+    private val nv12 = VideoMode(VideoFormat.UNSUPPORTED, 2, 1, 3840, 2160, listOf(333_333), 0)
+    private fun yuy2(w: Int, h: Int, vararg fps: Int) = mjpeg(w, h, *fps).copy(format = VideoFormat.YUY2, formatIndex = 3)
 
     @Test fun `fps options are rounded distinct and descending`() {
         assertEquals(listOf(60, 30), mjpeg(1, 1, 30, 60, 30).fpsOptions)
@@ -22,12 +25,34 @@ class DomainTest {
     }
 
     @Test fun `RN-03 falls back to largest MJPEG at highest fps ignoring unsupported formats`() {
-        assertEquals(p1080 to 60, pickMode(listOf(yuy2, p720, p1080), Settings(800, 600, 30)))
+        assertEquals(p1080 to 60, pickMode(listOf(nv12, p720, p1080), Settings(800, 600, 30)))
         assertEquals(p1080 to 60, pickMode(listOf(p1080), Settings(1920, 1080, 25)))
     }
 
     @Test fun `RN-03 returns null without any supported mode`() {
-        assertNull(pickMode(listOf(yuy2), Settings()))
+        assertNull(pickMode(listOf(nv12), Settings()))
+    }
+
+    @Test fun `RN-02 YUY2 is supported only with fps options`() {
+        assertTrue(yuy2(640, 480, 30).supported)
+        assertFalse(VideoMode(VideoFormat.YUY2, 3, 1, 640, 480, emptyList(), 0).supported)
+        assertFalse(nv12.supported)
+    }
+
+    @Test fun `RN-03 prefers MJPEG over a larger YUY2`() {
+        assertEquals(p720 to 60, pickMode(listOf(yuy2(1920, 1080, 60), p720), Settings()))
+    }
+
+    @Test fun `RN-03 falls back to YUY2 only without MJPEG`() {
+        val small = yuy2(640, 480, 30)
+        val big = yuy2(1280, 720, 10, 5)
+        assertEquals(big to 10, pickMode(listOf(nv12, small, big), Settings()))
+    }
+
+    @Test fun `RN-03 saved size offered in both formats reopens as MJPEG`() {
+        assertEquals(p720 to 30, pickMode(listOf(yuy2(1280, 720, 30), p720), Settings(1280, 720, 30)))
+        val slow = yuy2(1280, 720, 5)
+        assertEquals(slow to 5, pickMode(listOf(p720, slow), Settings(1280, 720, 5)))
     }
 
     @Test fun `packet bytes apply high bandwidth multiplier`() {

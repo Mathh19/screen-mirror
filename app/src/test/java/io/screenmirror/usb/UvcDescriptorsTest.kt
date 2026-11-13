@@ -51,6 +51,24 @@ class UvcDescriptorsTest {
         assertEquals(VideoFormat.UNSUPPORTED, info.modes[1].format)
     }
 
+    private val yuy2Guid = intArrayOf(0x59, 0x55, 0x59, 0x32, 0, 0, 0x10, 0, 0x80, 0, 0, 0xAA, 0, 0x38, 0x9B, 0x71)
+    private val nv12Guid = intArrayOf(0x4E, 0x56, 0x31, 0x32) + yuy2Guid.copyOfRange(4, 16)
+    private fun uncompressed(index: Int, guid: IntArray) = bytes(27, 0x24, 0x04, index, 1, *guid, 16, 1, 0, 0, 0, 0)
+
+    @Test fun `uncompressed YUY2 is supported, NV12 is not (RN-02)`() {
+        val info = UvcDescriptors.parse(
+            head + uncompressed(3, yuy2Guid) + frame(0x05, 1, 1280, 720, 1_000_000) +
+                uncompressed(4, nv12Guid) + frame(0x05, 1, 1280, 720, 333_333) + alts,
+        )!!
+        assertEquals(VideoMode(VideoFormat.YUY2, 3, 1, 1280, 720, listOf(1_000_000), 1280 * 720 * 2), info.modes[2])
+        assertTrue(info.modes[2].supported)
+        assertEquals(VideoFormat.UNSUPPORTED, info.modes[3].format)
+        assertEquals(4, info.modes[3].formatIndex)
+        // Format descriptor too short to hold the GUID: unsupported, never read past the end (S-01).
+        val short = bytes(20, 0x24, 0x04, 5, *yuy2Guid) + frame(0x05, 1, 8, 8, 333_333)
+        assertEquals(VideoFormat.UNSUPPORTED, UvcDescriptors.parse(head + short + alts)!!.modes.last().format)
+    }
+
     @Test fun `superspeed companion overrides packet size`() {
         assertEquals(24_576, UvcDescriptors.parse(head + alts + companion + audio)!!.alts.last().packetBytes)
         // A companion that does not follow the streaming endpoint is ignored.

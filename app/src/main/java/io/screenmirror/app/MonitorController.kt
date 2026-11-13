@@ -215,7 +215,7 @@ class MonitorController(private val context: Context, background: Int, private v
         pipeline.stop() // also stops the native stream, flagged as intentional (BUG-01)
         cam.stop()
         val started = try {
-            cam.start(mode, fps).also { pipeline.start(it.maxFrameBytes) }
+            cam.start(mode, fps).also { pipeline.start(mode, it.maxFrameBytes) }
         } catch (e: Exception) {
             Log.w(TAG, "start ${mode.label}@$fps failed", e)
             val previous = fallback?.takeIf { it != mode to fps }

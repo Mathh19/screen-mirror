@@ -3,7 +3,7 @@
 > Ponto de retomada. Mantido pelo PO via `/handoff`. Leia isto primeiro; não releia o histórico do git.
 
 ## Última sessão
-- Data: 2026-11-13 (ciclo 3) · Branch: `feat/cycle-3` · Último commit: ver `git log -1 --oneline`
+- Data: 2026-11-13 (ciclo 4) · Branch: `feat/cycle-4` · Último commit: ver `git log -1 --oneline`
 - **Ambiente local completo** (2026-11-12): JDK 17, Android SDK 35 + NDK 27.2 em `D:\DevTools`, Rust + cargo-ndk (README › Compilando).
 - **Releases:** tag `v*` → APK release assinado em GitHub Releases (docs/RELEASE.md). Chave em `D:\DevTools\keys`.
   **v0.1.1 publicada** (2026-11-12): CI e Release verdes, assinatura e checksum conferidos. A tag `v0.1.0` ficou órfã (sem release; falhou pela fonte).
@@ -33,8 +33,9 @@
   interface USB liberada, avisos órfãos), design (card de aviso limitado, erro mantém overlay) e SEC-01 (release em 2 jobs,
   build sem credencial). Pendente de aparelho: T-17/T-18 (áudio USB direto).
 
-## Em andamento
-- Nada pela metade.
+## Em andamento (ciclo 4)
+- B-02 suporte a YUY2 — dev A
+- B-19 teste da ordem de fontes do AudioMonitor — dev B
 
 ## Próximo passo
 0. **Instalar a v0.1.5 no celular** (docs/TESTE_NO_CELULAR.md) e executar o roteiro rápido + T-01..T-16 com a placa.

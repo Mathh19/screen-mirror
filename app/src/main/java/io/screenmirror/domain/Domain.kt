@@ -6,7 +6,8 @@ import kotlin.math.roundToInt
 
 /** Pure models and business rules — no Android imports (see ARCHITECTURE.md). */
 
-enum class VideoFormat { MJPEG, UNSUPPORTED }
+/** Declaration order = list order on screen (RN-02: MJPEG before YUY2). */
+enum class VideoFormat { MJPEG, YUY2, UNSUPPORTED }
 
 enum class ScaleMode { FIT, FILL, STRETCH, ORIGINAL }
 
@@ -20,7 +21,7 @@ data class VideoMode(
     val intervals: List<Int>,
     val maxFrameBytes: Int,
 ) {
-    val supported get() = format == VideoFormat.MJPEG && fpsOptions.isNotEmpty()
+    val supported get() = format != VideoFormat.UNSUPPORTED && fpsOptions.isNotEmpty()
 
     /** Distinct fps options, highest first (RF-03 / RN-01). */
     val fpsOptions: List<Int> get() = intervals.map { fpsOf(it) }.filter { it > 0 }.distinct().sortedDescending()
@@ -41,12 +42,13 @@ data class Settings(
     val volume: Float = 1f,
 )
 
-/** RN-03: saved mode if the device still offers it, else largest MJPEG at its highest fps. */
+/** RN-03: saved mode if the device still offers it, else largest MJPEG (YUY2 only if no MJPEG) at its highest fps. */
 fun pickMode(modes: List<VideoMode>, saved: Settings): Pair<VideoMode, Int>? {
-    val usable = modes.filter { it.supported }
+    // ponytail: Settings has no format, so a saved size offered in both formats reopens as MJPEG.
+    val usable = modes.filter { it.supported }.sortedBy { it.format }
     usable.firstOrNull { it.width == saved.width && it.height == saved.height && saved.fps in it.fpsOptions }
         ?.let { return it to saved.fps }
-    val best = usable.maxWithOrNull(compareBy<VideoMode> { it.width * it.height }.thenBy { it.fpsOptions.first() })
+    val best = usable.filter { it.format == VideoFormat.MJPEG }.ifEmpty { usable }.maxWithOrNull(compareBy<VideoMode> { it.width * it.height }.thenBy { it.fpsOptions.first() })
         ?: return null
     return best to best.fpsOptions.first()
 }

@@ -28,7 +28,7 @@ Usar qualquer aparelho Android com tela como **monitor HDMI portátil**: console
 | ID | Regra |
 |---|---|
 | RN-01 | Só exibir resoluções/fps que a placa **anuncia** nos descritores; nunca valores inventados. |
-| RN-02 | Formato de vídeo suportado no MVP: **MJPEG**. Formatos não suportados (YUY2/NV12/H.264) aparecem desabilitados com aviso. |
+| RN-02 | Formatos de vídeo suportados: **MJPEG** e **YUY2** (sem compressão, usado pelas placas em modos de baixa resolução/fps). Outros (NV12/H.264/frame-based) aparecem desabilitados com aviso. Na lista, se a mesma resolução existe em MJPEG e YUY2, o MJPEG vem primeiro. |
 | RN-03 | Se a última configuração salva não existir na placa conectada, usar a **maior resolução MJPEG** com o **maior fps** disponível. |
 | RN-04 | Trocar resolução/fps **durante gravação** não é permitido: controles ficam desabilitados com dica "pare a gravação". |
 | RN-05 | Gravação usa a resolução e fps **da fonte** (não a da tela do aparelho); H.264 + AAC 48 kHz. |
@@ -62,5 +62,7 @@ várias placas simultâneas, edição de vídeo.
 ## Log de decisões do PO
 - 2026-11-12: Android primeiro (maior base com USB host/OTG). minSdk 29 (Android 10): MediaStore sem permissão de armazenamento, cobre ~90% dos aparelhos ativos.
 - 2026-11-12: MJPEG-only no MVP — é o formato de 1080p em praticamente todas as placas baratas.
+- 2026-11-13: YUY2 entra (ciclo 4): muitas placas só oferecem certos modos em YUY2; RN-03 continua preferindo a maior resolução MJPEG.
+  Formato não é persistido: ao reconectar, uma resolução que existe nos dois formatos volta em MJPEG (melhor desempenho). Revisitar só se usuários pedirem.
 - 2026-11-12: Distribuição só por APK (U-02) → sem loja/política de privacidade por ora; APK release assinado localmente (README).
 - 2026-11-12: Licença proprietária (U-04): fechar é reversível, abrir não. Dependências (MIT/Apache/FFL) são compatíveis.
