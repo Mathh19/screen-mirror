@@ -10,6 +10,7 @@ Leia **só o que a tarefa exige** — os docs abaixo são a fonte da verdade; n�
 | [docs/PRODUCT.md](docs/PRODUCT.md) | PO | Regras de negócio (RN-xx), requisitos (RF-xx), critérios de aceite. |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Dev | Stack, ADRs, camadas, threads, fluxo de dados. |
 | [docs/DESIGN_SYSTEM.md](docs/DESIGN_SYSTEM.md) | Design | Tokens, componentes, breakpoints, checklist de fidelidade. |
+| [docs/DESIGN_BRIEF.md](docs/DESIGN_BRIEF.md) | Design | Brief do app para redesign externo (telas, estados, textos, restrições, entregáveis). |
 | [docs/QA.md](docs/QA.md) | QA | Casos de teste, matriz de dispositivos, template de bug. |
 | [docs/TESTE_NO_CELULAR.md](docs/TESTE_NO_CELULAR.md) | QA | Instalar o APK no aparelho, roteiro rápido, coletar logs (adb sem fio). |
 | [docs/RELEASE.md](docs/RELEASE.md) | Dev | Publicar versão (tag → APK assinado em Releases), chave de assinatura, secrets. |
