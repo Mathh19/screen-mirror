@@ -3,7 +3,7 @@
 > Ponto de retomada. Mantido pelo PO via `/handoff`. Leia isto primeiro; não releia o histórico do git.
 
 ## Última sessão
-- Data: 2026-11-13 (ciclo 4) · Branch: `feat/cycle-4` · Último commit: ver `git log -1 --oneline`
+- Data: 2026-11-13 (ciclo 5) · Branch: `feat/design-v0.2` · Último commit: ver `git log -1 --oneline`
 - **Ambiente local completo** (2026-11-12): JDK 17, Android SDK 35 + NDK 27.2 em `D:\DevTools`, Rust + cargo-ndk (README › Compilando).
 - **Releases:** tag `v*` → APK release assinado em GitHub Releases (docs/RELEASE.md). Chave em `D:\DevTools\keys`.
   **v0.1.1 publicada** (2026-11-12): CI e Release verdes, assinatura e checksum conferidos. A tag `v0.1.0` ficou órfã (sem release; falhou pela fonte).
@@ -35,13 +35,16 @@
 - Ciclo 4 (v0.1.6): B-02 vídeo YUY2 ("sem compressão"), B-19 política de fonte de áudio testada. Revisão: QA BUG-01 (fallback
   usava modo sem formato) corrigido, laço de vídeo não derruba mais o app, textos para leigos. Pendente de aparelho: T-19.
 
+- Ciclo 5 (v0.2.0): redesign DESIGN_SYSTEM.md v0.2 (desvios em §11).
+  - DS-1: tokens, foco duplo, pill com saúde do sinal e medidor, avisos empilháveis com "Abrir", Gravar 72dp com tempo restante, última gravação, barra da TV.
+  - DS-2: predefinições (domain `presets`), painel novo, estado vazio com linha de encaixe, onboarding de 2 telas, licenças.
+  - Revisão: corrigidos QA BUG-01..05 (troca de modo durante o início da gravação, avisos), SEC-03/04 (texto da placa sanitizado e limitado) e design (layout com área estreita, rodapé, foco no "Salvando").
+
 ## Em andamento
-- Ciclo 5 (`feat/design-v0.2`): implementar DESIGN_SYSTEM.md v0.2.
-  DS-1 = tokens, componentes e overlay (pill de saúde, avisos, gravar 72dp, última gravação, barra da TV).
-  DS-2 = painel com predefinições, estado vazio com linha de encaixe e onboarding.
+- Nada pela metade.
 
 ## Próximo passo
-0. **Instalar a v0.1.6 no celular** (docs/TESTE_NO_CELULAR.md) e executar o roteiro rápido + T-01..T-16 com a placa.
+0. **Instalar a v0.2.0 no celular** (onboarding aparece na 1ª abertura) (docs/TESTE_NO_CELULAR.md) e executar o roteiro rápido + T-01..T-16 com a placa.
 1. ~~Build local~~ ✅ feito: instalar o NDK 27.2 e o rustup com cargo-ndk (README › Compilando) e rodar `cd native && cargo test` e `./gradlew :app:testDebugUnitTest`. Corrigir eventuais erros de compilação, que são o primeiro risco porque o código nunca foi compilado.
 2. `./gradlew :app:installDebug` em um aparelho com placa MS2109 e executar T-01..T-16 de docs/QA.md. O primeiro item a validar é T-01/T-02, permissão CAMERA + USB.
 3. Conferir visualmente o ícone no launcher (máscara redonda e squircle) e a fonte Satoshi carregada.
@@ -54,14 +57,15 @@
 | B-09 | Gravação em background (foreground service) — RN-12 | PO decide |
 | B-10 | Captura de tela (foto) · iPadOS (v2) | PO |
 | B-18 | Tolerância de arredondamento no step de fps contínuo (só se uma placa real precisar) | dev |
-| B-20 | Indicar que a lista de resoluções rola (degradê na borda) e mostrar o formato no StatusPill — só se houver reclamação | design |
 | B-21 | Nomear formatos não suportados (NV12, H.264) no detalhe: guardar fourcc em VideoMode | dev |
 | B-22 | Conversão YUY2 em Rust/GPU se 1080p sem compressão em fps alto for necessário (`ponytail:` em Yuy2.kt) | dev |
 | B-15 | Validar em TV/D-pad e TalkBack: foco volta ao esconder overlay, Back no painel, leitura do switch (T-15) | qa |
+| B-23 | "Aplicando…" no chip/predefinição (controller expor modo pendente) e indicador de página no onboarding | dev |
+| B-24 | Persistir a última gravação entre sessões (consulta MediaStore) | dev |
 | B-17 | Ciclo de upgrade de versões maiores (AGP 9, Gradle 9, Kotlin 2.4, Compose BOM 2026, jni 0.22, actions v5+): uma por vez, com build + teste em aparelho | dev |
 
 ## Bugs abertos
-- Nenhum bloqueante ou alto conhecido. Pendentes de aparelho: T-01..T-16.
+- Nenhum bloqueante ou alto conhecido. Pendentes de aparelho: T-01..T-19 + layout v0.2 (celular deitado com painel, TV/D-pad, onboarding com placa já conectada, estimativa de tempo vs. arquivo real).
 
 ## Vulnerabilidades abertas
 - Nenhuma. SEC-01 e SEC-02 corrigidas.
