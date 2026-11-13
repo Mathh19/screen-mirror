@@ -21,6 +21,9 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.toArgb
 import io.screenmirror.app.MonitorController
 import io.screenmirror.usb.isUvc
@@ -29,6 +32,9 @@ import io.screenmirror.usb.isUvc
 class MainActivity : ComponentActivity() {
     private lateinit var controller: MonitorController
     private val usbManager by lazy { getSystemService(UsbManager::class.java) }
+    private val prefs by lazy { getSharedPreferences("settings", MODE_PRIVATE) }
+    /** §6.1: the 2 onboarding screens come before the 1st Android permission dialog, once. */
+    private var onboarded by mutableStateOf(true)
 
     private val audioPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) {
         controller.onAudioPermissionResult(it)
@@ -69,8 +75,15 @@ class MainActivity : ComponentActivity() {
         // signature permission on API 29-32 (where the flag is ignored).
         registerReceiver(usbReceiver, filter, INTERNAL_BROADCAST, null, RECEIVER_NOT_EXPORTED)
 
+        onboarded = prefs.getBoolean(KEY_ONBOARDED, false)
         val tv = getSystemService(UiModeManager::class.java).currentModeType == Configuration.UI_MODE_TYPE_TELEVISION
-        setContent { AppTheme(tv) { MonitorScreen(controller) } }
+        setContent { AppTheme(tv) { if (onboarded) MonitorScreen(controller) else Onboarding(::finishOnboarding) } }
+    }
+
+    private fun finishOnboarding() {
+        prefs.edit().putBoolean(KEY_ONBOARDED, true).apply()
+        onboarded = true
+        attachDevice(intent)
     }
 
     override fun onStart() {
@@ -101,6 +114,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun attachDevice(intent: Intent?) {
+        if (!onboarded) return // finishOnboarding() picks the device up
         val device = intent?.attachedDevice()?.takeIf { it.isUvc() }
             ?: usbManager.deviceList.values.firstOrNull { it.isUvc() }
             ?: return
@@ -142,6 +156,7 @@ class MainActivity : ComponentActivity() {
     private companion object {
         const val ACTION_USB_PERMISSION = "io.screenmirror.USB_PERMISSION"
         const val INTERNAL_BROADCAST = "io.screenmirror.permission.INTERNAL_BROADCAST"
+        const val KEY_ONBOARDED = "onboarded"
 
         fun Intent.usbDevice(): UsbDevice? =
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) getParcelableExtra(UsbManager.EXTRA_DEVICE, UsbDevice::class.java)
