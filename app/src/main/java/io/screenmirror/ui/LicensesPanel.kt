@@ -28,6 +28,13 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.DialogWindowProvider
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.runtime.SideEffect
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import io.screenmirror.R
 
 // Mirrors THIRD_PARTY_NOTICES.md (B-13). Update both when adding a dependency that ships in the APK.
@@ -48,25 +55,27 @@ private val thirdParties = listOf(
     ThirdParty("Fonte Satoshi — Indian Type Foundry", "ITF Free Font License 2.0", "https://www.fontshare.com/fonts/satoshi"),
 )
 
-/** Open-source notices required to ship the APK (Apache attribution + license text). Back/tap outside closes. */
+/** §4.12: open-source notices required to ship the APK. Max 400dp, radius 24, 70 % scrim; ✕, "Fechar", Back or tap outside close. */
 @Composable
-fun LicensesPanel(onClose: () -> Unit) = Dialog(onDismissRequest = onClose) {
+fun LicensesPanel(onClose: () -> Unit) = Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+    val window = (LocalView.current.parent as? DialogWindowProvider)?.window
+    SideEffect { window?.setDimAmount(Tokens.DialogScrimAlpha) }
     val close = remember { FocusRequester() }
     LaunchedEffect(Unit) { close.requestFocus() }
     var showApache by remember { mutableStateOf(false) }
-    GlassCard(Modifier.fillMaxWidth()) {
+    GlassCard(Modifier.padding(Tokens.Xxl).widthIn(max = Tokens.DialogMaxWidth), RoundedCornerShape(Tokens.RadiusSheet)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Licenças de código aberto", style = Type.Title, modifier = Modifier.weight(1f))
-            RoundButton("Fechar", onClick = onClose, modifier = Modifier.focusRequester(close)) {
-                Icon(Icons.Filled.Close, contentDescription = null, tint = Tokens.Text)
+            RoundButton("Fechar", onClick = onClose, modifier = Modifier.focusRequester(close), size = Tokens.Touch) {
+                Icon(Icons.Filled.Close, contentDescription = null, tint = Tokens.Text, modifier = Modifier.size(Tokens.IconSmall))
             }
         }
-        // weight(fill = false): header stays fixed, list scrolls when the screen is short.
+        // weight(fill = false): header and "Fechar" stay fixed, the list scrolls when the screen is short.
         Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
             thirdParties.forEach { n ->
                 FocusableItem {
                     Text(n.name, style = Type.Body)
-                    Text("${n.license} · ${n.url}", style = Type.Caption)
+                    Text("${n.license} · ${n.url}", style = Type.Technical)
                 }
             }
             ListButton(if (showApache) "Ocultar texto da Apache License 2.0" else "Ver texto da Apache License 2.0") {
@@ -74,6 +83,7 @@ fun LicensesPanel(onClose: () -> Unit) = Dialog(onDismissRequest = onClose) {
             }
             if (showApache) ApacheLicenseText()
         }
+        Box(Modifier.align(Alignment.End)) { TextAction("Fechar", Tokens.VioletText, onClose) }
     }
 }
 
