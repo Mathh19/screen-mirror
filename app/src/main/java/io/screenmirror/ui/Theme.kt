@@ -1,6 +1,7 @@
 package io.screenmirror.ui
 
 import androidx.compose.animation.core.EaseOut
+import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
@@ -107,9 +108,46 @@ object Tokens {
     /** §3.2: on TV the whole UI (dp and sp) is scaled. */
     const val TvScale = 1.25f
 
-    // Legacy illustration/meter (empty state, audio section) until DS-2 redraws them.
-    val Illustration = 96.dp
+    // §3.1 derived selection / warning surfaces and scrims
+    val PresetSelected = Brush.linearGradient(listOf(Violet.copy(alpha = 0.26f), Mint.copy(alpha = 0.06f))) // 135°
+    val WarningFill = Yellow.copy(alpha = 0.12f)
+    val WarningBorder = Yellow.copy(alpha = 0.35f)
+    val SwitchOff = Color(0xFF3A3748)
+    val SheetScrim = Bg.copy(alpha = 0.45f)
+    const val DialogScrimAlpha = 0.70f // window dim behind the licenses dialog
+
+    // §4.6–4.12 component sizes
+    val PresetMinHeight = 64.dp
+    val IconBox = 40.dp // preset icon, onboarding permission icon
+    val Radio = 24.dp
+    val RadioDot = 12.dp
+    val RadioStroke = 2.dp
+    val ChipMinWidth = 84.dp // fps chips (§4.7)
+    val ScaleFrameWidth = 40.dp // §4.8 drawing
+    val ScaleFrameHeight = 28.dp
+    val ScaleImageWidth = 24.dp // a 16:9-ish source, small enough to show 1:1
+    val ScaleImageHeight = 14.dp
+    val ScaleFrameStroke = 1.5.dp
+    const val ScaleOverflowAlpha = 0.35f // Preencher: the cropped part outside the screen
+    val SwitchTrackWidth = 52.dp
+    val SwitchTrackHeight = 32.dp
+    val SwitchTargetWidth = 64.dp
+    val SwitchThumbOn = 24.dp
+    val SwitchThumbOff = 16.dp
+    val SwitchThumbInset = 4.dp
+    val SliderTrack = 4.dp
+    val SliderThumb = 20.dp
     val MeterHeight = 6.dp
+    val SheetHandleWidth = 32.dp
+    val SheetHandleHeight = 4.dp
+    val DialogMaxWidth = 400.dp
+    val EmptyRing = 108.dp // §4.11: 104–112
+    val EmptyRingIcon = 40.dp
+    val Piece = 48.dp // §4.11 connection line
+    val Dash = 4.dp
+    val OnboardingMaxWidth = 880.dp
+    val PrimaryButtonHeight = 56.dp
+    val PrimaryButtonMinWidth = 168.dp
     val RingStroke = 3.dp
     const val GlowAlpha = 0.25f
     const val GlowWidthFactor = 4f
@@ -123,6 +161,10 @@ object Tokens {
     const val OverlayTimeoutMs = 4_000L
     const val NoticeTimeoutMs = 4_000L
     const val ChipMs = 120
+    const val PanelMs = 240
+    val PanelEasing = LinearOutSlowInEasing // decelerate
+    const val ShiftMs = 200 // pill / buttons moving aside for the panel
+    const val MeterMs = 120
     const val MorphMs = 160
     const val SpinMs = 1_400
     const val PulseMs = 1_200
@@ -150,6 +192,8 @@ object Type {
     val Label = TextStyle(fontFamily = Satoshi, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.12.em, color = Tokens.VioletText)
     val BlockLabel = Label.copy(fontSize = 10.sp) // TV bar (§4.13)
     val BlockValue = TextStyle(fontFamily = Satoshi, fontSize = 14.sp, fontWeight = FontWeight.Bold, fontFeatureSettings = TABULAR, color = Tokens.Text)
+    val Chip = BlockValue // §4.7: 14 Bold
+    val Button = Item.copy(color = Tokens.OnPrimary)
     val Caption = TextStyle(fontFamily = Satoshi, fontSize = 12.sp, fontWeight = FontWeight.Medium, fontFeatureSettings = TABULAR, color = Tokens.TextSecondary)
     /** §11: system monospace instead of JetBrains Mono (no new dependency). */
     val Technical = TextStyle(fontFamily = FontFamily.Monospace, fontSize = 11.sp, fontWeight = FontWeight.Normal, color = Tokens.TextSecondary)

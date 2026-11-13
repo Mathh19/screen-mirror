@@ -4,6 +4,7 @@ import android.net.Uri
 import android.util.Size as AndroidSize
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
@@ -60,6 +61,7 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawOutline
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.translate
@@ -133,25 +135,48 @@ private fun pressScale(interaction: MutableInteractionSource): Pair<Boolean, Flo
     return pressed to scale
 }
 
+/** §4.7: 48dp chip, label (14 Bold) with an optional caption suffix under it ("sem compressão", "não suportado"). */
 @Composable
-fun OptionChip(text: String, selected: Boolean, enabled: Boolean = true, onClick: () -> Unit) {
+fun OptionChip(
+    text: String,
+    selected: Boolean,
+    modifier: Modifier = Modifier,
+    suffix: String? = null,
+    enabled: Boolean = true,
+    minWidth: Dp = Tokens.Touch,
+    onClick: () -> Unit,
+) {
     val interaction = remember { MutableInteractionSource() }
-    val fill = if (selected) {
-        Modifier.background(Tokens.VioletSelected).border(Tokens.Stroke, Tokens.Violet, ChipShape)
-    } else {
-        Modifier.border(Tokens.Stroke, Tokens.Border, ChipShape)
-    }
-    Box(
-        Modifier
-            .defaultMinSize(minWidth = Tokens.Touch, minHeight = Tokens.Touch)
+    Column(
+        modifier
+            .defaultMinSize(minWidth = minWidth, minHeight = Tokens.Touch)
             .alpha(if (enabled) 1f else Tokens.DisabledAlpha)
             .then(focusRing(interaction, ChipShape))
             .clip(ChipShape)
-            .then(fill)
+            .then(selectionFill(selected, interaction))
             .selectable(selected, enabled = enabled, role = Role.RadioButton, interactionSource = interaction, indication = null, onClick = onClick)
-            .padding(horizontal = Tokens.Md),
-        contentAlignment = Alignment.Center,
-    ) { Text(text, style = Type.Body, maxLines = 1, softWrap = false) }
+            .padding(horizontal = Tokens.Md, vertical = Tokens.Xs),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Text(text, style = Type.Chip, maxLines = 1, softWrap = false)
+        suffix?.let { Text(it, style = Type.Caption, maxLines = 1) }
+    }
+}
+
+/** §3.1 chip surfaces: selected = violet 20 % + violet border; pressed = pressed surface; else surface2 + border. */
+@Composable
+internal fun selectionFill(selected: Boolean, interaction: MutableInteractionSource, shape: Shape = ChipShape): Modifier {
+    val pressed by interaction.collectIsPressedAsState()
+    val fill by animateColorAsState(
+        when {
+            selected -> Tokens.VioletSelected
+            pressed -> Tokens.SurfacePressed
+            else -> Tokens.Surface2
+        },
+        tween(Tokens.ChipMs), label = "chip",
+    )
+    return Modifier.background(fill).border(Tokens.Stroke, if (selected) Tokens.Violet else Tokens.Border, shape)
 }
 
 /** §4.3: round overlay button (Ajustes, close). Pressed: 0.94 + pressed surface. */
@@ -308,17 +333,36 @@ fun PulsingDot(color: Color, pulsing: Boolean) {
     Box(Modifier.size(Tokens.LiveDot).alpha(alpha).clip(CircleShape).background(color))
 }
 
-/** Brand illustration: gradient ring with a soft glow (reference: "pulse" ring). Spins while busy. */
+/** §4.11 brand ring (gradient, soft glow) with a centered icon. Only the ring spins while busy. */
 @Composable
-fun SignalRing(spinning: Boolean) {
+fun SignalRing(icon: ImageVector, spinning: Boolean) = Box(Modifier.size(Tokens.EmptyRing), contentAlignment = Alignment.Center) {
     val rotation = if (spinning) spinDegrees() else 0f
     val brush = Brush.sweepGradient(listOf(Tokens.Violet, Tokens.Mint, Tokens.Violet))
-    Canvas(Modifier.size(Tokens.Illustration).rotate(rotation)) { // decorative: no semantics
+    Canvas(Modifier.matchParentSize().rotate(rotation)) { // decorative: no semantics
         val stroke = Tokens.RingStroke.toPx()
         val radius = size.minDimension / 2 - stroke * Tokens.GlowWidthFactor / 2
         drawCircle(brush, radius, alpha = Tokens.GlowAlpha, style = Stroke(stroke * Tokens.GlowWidthFactor))
         drawCircle(brush, radius, style = Stroke(stroke))
     }
+    Icon(icon, contentDescription = null, tint = Tokens.Text, modifier = Modifier.size(Tokens.EmptyRingIcon))
+}
+
+/** Main call to action (onboarding "Continuar"): violetStrong, white text, 56dp, fully rounded. */
+@Composable
+fun PrimaryButton(text: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    val interaction = remember { MutableInteractionSource() }
+    val (_, scale) = pressScale(interaction)
+    Box(
+        modifier
+            .defaultMinSize(minWidth = Tokens.PrimaryButtonMinWidth, minHeight = Tokens.PrimaryButtonHeight)
+            .graphicsLayer { scaleX = scale; scaleY = scale }
+            .then(focusRing(interaction, CircleShape))
+            .clip(CircleShape)
+            .background(Tokens.VioletStrong)
+            .clickable(interactionSource = interaction, indication = null, role = Role.Button, onClick = onClick)
+            .padding(horizontal = Tokens.Xxl),
+        contentAlignment = Alignment.Center,
+    ) { Text(text, style = Type.Button) }
 }
 
 /** §4.1 status pill: 40dp, fully rounded overlay surface. */

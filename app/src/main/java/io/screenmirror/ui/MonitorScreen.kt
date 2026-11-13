@@ -461,21 +461,7 @@ private fun NoticeCard(item: NoticeItem, onOpen: (() -> Unit)?, onDismiss: () ->
     }
 }
 
-// ---- empty state / settings (DS-2 redesigns both) ---------------------------------------------
-
-@Composable
-private fun EmptyState(connection: Connection) = Box(Modifier.fillMaxSize().padding(Tokens.Xxl), contentAlignment = Alignment.Center) {
-    GlassCard(Modifier.widthIn(max = Tokens.SidePanelWidth)) {
-        val (title, body) = when (connection) {
-            Connection.WAITING_PERMISSION -> "Permita o acesso à placa" to "Aceite o pedido de permissão USB para exibir o sinal."
-            Connection.CONNECTING -> "Conectando…" to "Negociando resolução com a placa de captura."
-            else -> "Conecte a placa de captura" to "Ligue o cabo HDMI na placa e a placa no aparelho via USB-OTG."
-        }
-        SignalRing(spinning = connection == Connection.CONNECTING)
-        Text(title, style = Type.Title)
-        Text(body, style = Type.Body.copy(color = Tokens.TextSecondary))
-    }
-}
+// ---- settings (DS-2 redesigns it) ---------------------------------------------
 
 private val scaleOptions = listOf(ScaleMode.FIT to "Ajustar", ScaleMode.FILL to "Preencher", ScaleMode.STRETCH to "Esticar", ScaleMode.ORIGINAL to "1:1")
 
