@@ -15,6 +15,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import io.screenmirror.domain.ScaleMode
 import io.screenmirror.domain.Settings
+import io.screenmirror.domain.VideoFormat
 import io.screenmirror.domain.VideoMode
 import io.screenmirror.domain.pickMode
 import io.screenmirror.media.AudioMonitor
@@ -78,9 +79,9 @@ class MonitorController(private val context: Context, background: Int, private v
     private val pipeline = VideoPipeline(
         renderer,
         onFps = { fps -> ui { it.copy(measuredFps = fps) } },
-        onSignalLost = {
+        onSignalLost = { detail ->
             work {
-                val reason = UvcNative.lastError()
+                val reason = detail ?: UvcNative.lastError()
                 disconnect(Notice.SIGNAL_LOST)
                 ui { it.copy(noticeDetail = reason) }
             }
@@ -90,6 +91,8 @@ class MonitorController(private val context: Context, background: Int, private v
     private var camera: UvcCamera? = null
     private var deviceName: String? = null
     private var recorder: Recorder? = null
+    /** Mode/fps actually streaming (format included, unlike [settings]); null when stopped. */
+    private var active: Pair<VideoMode, Int>? = null
     private var settings = loadSettings()
 
     private val audioDevices = object : AudioDeviceCallback() {
@@ -142,7 +145,7 @@ class MonitorController(private val context: Context, background: Int, private v
         audio.usbFallback = { UsbAudioInput.open(usbManager, device) }
         val modes = cam.info.modes
         val (mode, fps) = pickMode(modes, settings) ?: run {
-            ui { it.copy(connection = Connection.NO_DEVICE, modes = modes, notice = Notice.NO_SUPPORTED_FORMAT, noticeDetail = null) }
+            ui { it.copy(connection = Connection.NO_DEVICE, modes = modes, notice = Notice.NO_SUPPORTED_FORMAT, noticeDetail = formatsFound(modes)) }
             return@work
         }
         ui { it.copy(modes = modes) }
@@ -210,8 +213,10 @@ class MonitorController(private val context: Context, background: Int, private v
 
     // ---- worker-thread internals ---------------------------------------------------------------
 
-    private fun startStream(mode: VideoMode, fps: Int, fallback: Pair<VideoMode, Int>? = currentMode()) {
+    private fun startStream(mode: VideoMode, requested: Int, fallback: Pair<VideoMode, Int>? = active) {
         val cam = camera ?: return
+        val fps = requested.takeIf { it in mode.fpsOptions } ?: mode.fpsOptions.firstOrNull() ?: return // RN-01
+        active = null
         pipeline.stop() // also stops the native stream, flagged as intentional (BUG-01)
         cam.stop()
         val started = try {
@@ -230,6 +235,7 @@ class MonitorController(private val context: Context, background: Int, private v
         }
         // Show what the device really applied; cheap capture cards may ignore the requested interval.
         val applied = started.appliedFps
+        active = mode to fps
         saveSettings(settings.copy(width = mode.width, height = mode.height, fps = fps))
         ui {
             val adjusted = applied != fps
@@ -252,7 +258,7 @@ class MonitorController(private val context: Context, background: Int, private v
     }
 
     private fun startRecording() {
-        val mode = currentMode() ?: return
+        val mode = active ?: return
         if (!Recorder.hasFreeSpace()) { // RN-08
             ui { it.copy(notice = Notice.LOW_STORAGE, noticeDetail = null) }
             return
@@ -279,11 +285,11 @@ class MonitorController(private val context: Context, background: Int, private v
         ui { it.copy(recording = false, notice = if (uri != null) Notice.RECORDING_SAVED else Notice.RECORDING_FAILED, noticeDetail = null) }
     }
 
-    /** Last successfully started mode, tracked in settings (worker-owned). */
-    private fun currentMode(): Pair<VideoMode, Int>? {
-        val modes = camera?.info?.modes ?: return null
-        val mode = modes.firstOrNull { it.supported && it.width == settings.width && it.height == settings.height } ?: return null
-        return mode to settings.fps
+    /** Technical detail for NO_SUPPORTED_FORMAT: what the card offers vs. what we decode (RN-02). */
+    private fun formatsFound(modes: List<VideoMode>): String {
+        val found = modes.map { if (it.format == VideoFormat.UNSUPPORTED) "outro" else "${it.format} sem fps válido" }
+            .distinct().joinToString().ifEmpty { "nenhum" }
+        return "Suportados: MJPEG, YUY2 · encontrados: $found"
     }
 
     private fun disconnect(notice: Notice?) {
@@ -295,6 +301,7 @@ class MonitorController(private val context: Context, background: Int, private v
         camera?.close()
         camera = null
         deviceName = null
+        active = null
         ui { it.copy(connection = Connection.NO_DEVICE, mode = null, modes = emptyList(), measuredFps = 0, audio = null, audioError = null,
             notice = notice ?: it.notice, noticeDetail = if (notice != null) null else it.noticeDetail) }
     }

@@ -82,7 +82,7 @@ fun OptionChip(text: String, selected: Boolean, enabled: Boolean = true, onClick
             .selectable(selected, enabled = enabled, role = Role.RadioButton, interactionSource = interaction, indication = null, onClick = onClick)
             .padding(horizontal = Tokens.Md),
         contentAlignment = Alignment.Center,
-    ) { Text(text, style = if (selected) Type.Body.copy(color = Tokens.OnGradient) else Type.Body) }
+    ) { Text(text, style = if (selected) Type.Body.copy(color = Tokens.OnGradient) else Type.Body, maxLines = 1, softWrap = false) }
 }
 
 @Composable

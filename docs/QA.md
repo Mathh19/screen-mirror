@@ -14,7 +14,8 @@
 |---|---|---|---|
 | T-01 | Conectar placa com app fechado | Sistema oferece abrir o app; aceitando, vídeo aparece sem novo diálogo | RF-01 |
 | T-02 | Abrir app e depois conectar | Pede permissão USB; após aceitar, vídeo aparece | RF-01 |
-| T-03 | Abrir lista de resoluções | Só itens dos descritores; YUY2 desabilitado com aviso | RN-01, RN-02 |
+| T-03 | Abrir lista de resoluções | Só itens dos descritores; MJPEG e YUY2 habilitados (mesma resolução nos dois: MJPEG primeiro, YUY2 como "· sem compressão"); NV12/H.264/frame-based desabilitados | RN-01, RN-02 |
+| T-19 | Trocar MJPEG ↔ sem compressão na mesma resolução; gravar em modo sem compressão | Troca aplica; recusa volta ao modo anterior; vídeo gravado com cores corretas | RN-02, RF-06 |
 | T-04 | Trocar 1080p→720p | Aplica em ≤2 s, sem crash | RF-02, CA-03 |
 | T-05 | Trocar fps | Lista muda conforme resolução; fps medido acompanha | RF-03 |
 | T-06 | Alternar 4 modos de tela em retrato e paisagem | Geometria correta, sem distorção em Ajustar/Preencher | RF-04 |

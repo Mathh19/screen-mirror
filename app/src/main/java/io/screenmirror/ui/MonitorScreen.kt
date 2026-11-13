@@ -72,6 +72,7 @@ import io.screenmirror.app.MonitorController
 import io.screenmirror.app.Notice
 import io.screenmirror.app.UiState
 import io.screenmirror.domain.ScaleMode
+import io.screenmirror.domain.VideoFormat
 import io.screenmirror.domain.VideoMode
 import io.screenmirror.media.AudioMonitor
 import io.screenmirror.media.FrameRenderer
@@ -219,7 +220,7 @@ private fun NoticeCard(notice: Notice, detail: String?, onDismiss: () -> Unit) {
         Notice.RECORDING_FAILED -> "Não foi possível gravar nesta resolução" to Tokens.Record
         Notice.LOW_STORAGE -> "Pouco espaço livre (mínimo 500 MB)" to Tokens.Warning
         Notice.SIGNAL_LOST -> "Sinal perdido" to Tokens.Warning
-        Notice.NO_SUPPORTED_FORMAT -> "A placa não oferece MJPEG nem YUY2 — formato ainda não suportado" to Tokens.Warning
+        Notice.NO_SUPPORTED_FORMAT -> "A placa usa um formato de vídeo ainda não suportado" to Tokens.Warning
         Notice.OPEN_FAILED -> "Não foi possível abrir a placa" to Tokens.Record
         Notice.MODE_FAILED -> "A placa recusou essa resolução/fps" to Tokens.Warning
         Notice.PERMISSION_DENIED -> "Permissão negada — reconecte a placa para tentar de novo" to Tokens.Warning
@@ -268,7 +269,7 @@ private fun SettingsPanel(s: UiState, c: MonitorController, modifier: Modifier, 
                     val bothFormats = m.supported && usable.any { it.label == m.label && it.format != m.format }
                     val label = when {
                         !m.supported -> "${m.label} · não suportado"
-                        bothFormats -> "${m.label} · ${m.format}"
+                        bothFormats && m.format == VideoFormat.YUY2 -> "${m.label} · sem compressão"
                         else -> m.label
                     }
                     OptionChip(label, selected = m == s.mode, enabled = m.supported && !locked) { c.selectMode(m) }

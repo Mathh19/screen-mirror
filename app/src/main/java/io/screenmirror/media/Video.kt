@@ -5,6 +5,7 @@ import android.graphics.BitmapFactory
 import android.graphics.Paint
 import android.graphics.RectF
 import android.os.SystemClock
+import android.util.Log
 import android.view.Surface
 import io.screenmirror.domain.ScaleMode
 import io.screenmirror.domain.VideoFormat
@@ -51,7 +52,8 @@ class FrameRenderer(private val background: Int) {
 class VideoPipeline(
     private val renderer: FrameRenderer,
     private val onFps: (Int) -> Unit,
-    private val onSignalLost: () -> Unit,
+    /** Called on the video thread; the argument is the reason when the loop crashed, null on a plain stream end. */
+    private val onSignalLost: (String?) -> Unit,
 ) {
     @Volatile var recorder: Recorder? = null
     @Volatile private var running = false
@@ -70,7 +72,7 @@ class VideoPipeline(
             }
         }
         running = true
-        thread = Thread({ loop(mode, maxFrameBytes) }, "video-decode").apply { start() }
+        thread = Thread({ guardedLoop(mode, maxFrameBytes) }, "video-decode").apply { start() }
     }
 
     /** Stops the native stream too; `running` is cleared first so the loop doesn't report signal loss. */
@@ -79,6 +81,16 @@ class VideoPipeline(
         UvcNative.stop()
         thread?.join()
         thread = null
+    }
+
+    /** An uncaught exception here would kill the process; treat it as signal loss instead. */
+    private fun guardedLoop(mode: VideoMode, maxFrameBytes: Int) {
+        try {
+            loop(mode, maxFrameBytes)
+        } catch (e: Exception) {
+            Log.w(TAG, "video loop failed", e)
+            if (running) onSignalLost(e.message ?: e.javaClass.simpleName)
+        }
     }
 
     private fun loop(mode: VideoMode, maxFrameBytes: Int) {
@@ -93,7 +105,7 @@ class VideoPipeline(
         while (running) {
             val n = UvcNative.nextFrame(buf, 500)
             if (n == -1) {
-                if (running) onSignalLost()
+                if (running) onSignalLost(null)
                 break
             }
             if (n <= 0) continue
@@ -121,4 +133,6 @@ class VideoPipeline(
         opts.inBitmap = null // resolution changed: reused bitmap no longer fits
         BitmapFactory.decodeByteArray(buf, 0, len, opts)
     }
+
+    private companion object { const val TAG = "VideoPipeline" }
 }

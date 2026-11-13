@@ -55,6 +55,7 @@ legendas em MAIÚSCULAS violeta, números grandes em negrito, pill "● LIVE" ve
 | `AudioLevel` | só com áudio iniciado: `caption` "Recebendo áudio de {entrada}" ou, com pico < `SilenceLevel` (≈ -46 dBFS), "Conectado a {entrada} — sem som chegando"; abaixo, barra largura total, altura `MeterHeight` 6dp, trilho `surfaceStroke`, preenchimento `gradient` proporcional ao pico (0–1). Decorativa (o texto é o que o TalkBack lê). |
 | Status de áudio | sob "Som da placa": motivo em `caption` cor `warning` (sem permissão / sem entrada / falha) + detalhe técnico em `caption`; só quando o áudio está ligado e **não** iniciou. |
 | `OptionChip` | chip selecionável; ativo = gradiente; desabilitado = 38% opacidade + motivo |
+| Chips de resolução | ordem: suportadas (maior → menor) e depois "· não suportado". Mesma resolução nos dois formatos: MJPEG primeiro com rótulo puro (`1920×1080`), YUY2 como `1920×1080 · sem compressão`. Nunca expor "MJPEG"/"YUY2" no rótulo nem no texto do aviso; o nome técnico vai só na linha de detalhe (`caption`). Rótulo em uma linha (sem quebra); a linha rola na horizontal. |
 | `SegmentedScale` | Ajustar / Preencher / Esticar / 1:1 com ícone |
 | `RecordButton` | círculo 64dp, anel `record`; gravando vira quadrado + `Pill` ao lado com timer `metric` |
 | `SettingsPanel` | agrupa Resolução, FPS, Tela, Áudio e Sobre (nome + versão, link de licenças) com `label` |
