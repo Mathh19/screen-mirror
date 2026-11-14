@@ -44,12 +44,13 @@
 - Nada pela metade.
 
 ## Próximo passo
-0. **Instalar a v0.2.0 no celular** (onboarding aparece na 1ª abertura) (docs/TESTE_NO_CELULAR.md) e executar o roteiro rápido + T-01..T-16 com a placa.
-1. ~~Build local~~ ✅ feito: instalar o NDK 27.2 e o rustup com cargo-ndk (README › Compilando) e rodar `cd native && cargo test` e `./gradlew :app:testDebugUnitTest`. Corrigir eventuais erros de compilação, que são o primeiro risco porque o código nunca foi compilado.
-2. `./gradlew :app:installDebug` em um aparelho com placa MS2109 e executar T-01..T-16 de docs/QA.md. O primeiro item a validar é T-01/T-02, permissão CAMERA + USB.
-3. Conferir visualmente o ícone no launcher (máscara redonda e squircle) e a fonte Satoshi carregada.
+1. **Usuário:** instalar a v0.2.0 no celular (docs/TESTE_NO_CELULAR.md) e mandar o retorno. As correções de campo têm prioridade sobre o ciclo 6.
+2. **Ciclo 6 = v0.3** de [ROADMAP.md](ROADMAP.md): I-00 ícone v2 (ICON_REDESIGN.md) + I-01, I-02, I-04, I-07, I-12, I-20.
+   Ordem sugerida: I-00 (só recursos), I-20 (base de suporte), I-01/I-02/I-04 (render), I-07, I-12 (áudio).
 
 ## Backlog (prioridade)
+Recursos novos para o usuário ficam em [ROADMAP.md](ROADMAP.md) (I-xx). Aqui só o débito técnico e validação.
+
 | ID | Item | Dono |
 |---|---|---|
 | B-01 | Validar build e aparelho (próximo passo acima) | dev/qa |
@@ -71,4 +72,4 @@
 - Nenhuma. SEC-01 e SEC-02 corrigidas.
 
 ## Decisões pendentes do usuário
-Nenhuma. U-01..U-04 resolvidas (ver PRODUCT.md).
+- U-05: transmissão ao vivo (I-22) quebra o princípio "nada sai do aparelho". Sem pressa: só entra se o usuário pedir.

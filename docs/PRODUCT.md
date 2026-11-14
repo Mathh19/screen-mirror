@@ -58,8 +58,10 @@ várias placas simultâneas, edição de vídeo.
 | U-02 | Publicar na Play Store? | ✅ Não por enquanto: distribuição por **APK** (usuário) |
 | U-03 | Paleta/tipografia | ✅ Print enviado: `#6667FD` `#66FDB1` `#1C1A26` `#000000`, fonte Satoshi |
 | U-04 | Licença do código | ✅ Usuário pediu a mais segura por ora → **proprietária** (todos os direitos reservados). Reversível: pode virar Apache-2.0 depois |
+| U-05 | Transmissão ao vivo (I-22)? Exige internet e login | ⏳ Pendente. Recomendação do PO: não por ora, manter \"nada sai do aparelho\" |
 
 ## Log de decisões do PO
+- 2026-11-14: Roadmap de recursos aprovado pelo usuário (docs/ROADMAP.md, I-00..I-22). O ícone v2 (ICON_REDESIGN.md) entra no ciclo 6. O ícone de notificação fica para B-09 e o da Play Store para quando U-02 for reaberta. Girar/espelhar vale para a gravação; zoom, guias e cor só na tela.
 - 2026-11-13: Design system v0.2 (redesign do usuário via Claude Design) substitui o v0.1. Sem blur (Compose não tem backdrop blur), mono do sistema em vez de JetBrains Mono, ícones próprios em vez de icons-extended. Só erros que pedem ação (gravação falhou, falha ao abrir) ficam até tocar; o resto some em 4 s. Detalhes em DESIGN_SYSTEM.md §11.
 - 2026-11-12: Android primeiro (maior base com USB host/OTG). minSdk 29 (Android 10): MediaStore sem permissão de armazenamento, cobre ~90% dos aparelhos ativos.
 - 2026-11-12: MJPEG-only no MVP — é o formato de 1080p em praticamente todas as placas baratas.
