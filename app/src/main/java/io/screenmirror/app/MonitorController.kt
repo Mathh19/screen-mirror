@@ -66,6 +66,7 @@ data class UiState(
     val audioError: String? = null,
     val audioLevel: Float = 0f,
     val volume: Float = 1f,
+    val audioDelayMs: Int = 0,
     val recording: Boolean = false,
     /** Stop pressed, file still being finalized. */
     val saving: Boolean = false,
@@ -132,6 +133,7 @@ class MonitorController(private val context: Context, background: Int, private v
         renderer.scale = settings.scale
         renderer.orientation = settings.orientation
         audio.volume = settings.volume
+        audio.delayMs = settings.audioDelayMs
         audio.onLevel = { level -> ui { it.copy(audioLevel = level) } }
         // B-06: runs on the audio thread; no restart here, AudioDeviceCallback/reconnect cover that.
         audio.onStopped = { reason ->
@@ -142,7 +144,7 @@ class MonitorController(private val context: Context, background: Int, private v
                 ui { it.copy(audio = AudioMonitor.Result.FAILED, audioError = reason, audioLevel = 0f) }
             }
         }
-        state = UiState(scale = settings.scale, orientation = settings.orientation, guides = settings.guides, audioOn = settings.audioOn, volume = settings.volume)
+        state = UiState(scale = settings.scale, orientation = settings.orientation, guides = settings.guides, audioOn = settings.audioOn, volume = settings.volume, audioDelayMs = audio.delayMs)
         audioManager.registerAudioDeviceCallback(audioDevices, main)
     }
 
@@ -247,6 +249,14 @@ class MonitorController(private val context: Context, background: Int, private v
         audio.volume = volume
         ui { it.copy(volume = volume) }
         work { saveSettings(settings.copy(volume = volume)) }
+    }
+
+    /** I-12: playback only, so free while recording (the file never gets the delay). */
+    fun setAudioDelay(ms: Int) {
+        audio.delayMs = ms
+        val clamped = audio.delayMs
+        ui { it.copy(audioDelayMs = clamped) }
+        work { saveSettings(settings.copy(audioDelayMs = clamped)) }
     }
 
     fun toggleRecording() = work {
@@ -377,6 +387,7 @@ class MonitorController(private val context: Context, background: Int, private v
         scale = runCatching { ScaleMode.valueOf(prefs.getString("scale", null)!!) }.getOrDefault(ScaleMode.FIT),
         audioOn = prefs.getBoolean("audio", true),
         volume = prefs.getFloat("volume", 1f),
+        audioDelayMs = prefs.getInt("audioDelay", 0),
         orientation = Orientation(prefs.getBoolean("rotate180", false), prefs.getBoolean("mirrorH", false), prefs.getBoolean("mirrorV", false)),
         guides = runCatching { Guides.valueOf(prefs.getString("guides", null)!!) }.getOrDefault(Guides.NONE),
     )
@@ -385,6 +396,7 @@ class MonitorController(private val context: Context, background: Int, private v
         settings = s
         prefs.edit().putInt("w", s.width).putInt("h", s.height).putInt("fps", s.fps)
             .putString("scale", s.scale.name).putBoolean("audio", s.audioOn).putFloat("volume", s.volume)
+            .putInt("audioDelay", s.audioDelayMs)
             .putBoolean("rotate180", s.orientation.rotate180).putBoolean("mirrorH", s.orientation.mirrorH)
             .putBoolean("mirrorV", s.orientation.mirrorV).putString("guides", s.guides.name).apply()
     }

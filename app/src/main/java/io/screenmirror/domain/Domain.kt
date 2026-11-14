@@ -40,6 +40,8 @@ data class Settings(
     val scale: ScaleMode = ScaleMode.FIT,
     val audioOn: Boolean = true,
     val volume: Float = 1f,
+    /** I-12: playback-only audio delay. */
+    val audioDelayMs: Int = 0,
     val orientation: Orientation = Orientation(),
     val guides: Guides = Guides.NONE,
 )

@@ -37,6 +37,10 @@ class AudioMonitor(private val context: Context) {
     @Volatile var volume = 1f
         set(value) { field = value.coerceIn(0f, 1f); track?.setVolume(field) }
 
+    /** I-12: playback delay in ms (0..[MAX_DELAY_MS]), applied live; the recorder [sink] always gets undelayed PCM. */
+    @Volatile var delayMs = 0
+        set(value) { field = value.coerceIn(0, MAX_DELAY_MS) }
+
     /** Why the last start() failed or the loop died; null when healthy. Sanitized: it embeds USB data (SEC-04). */
     @Volatile var lastError: String? = null
         private set(value) { field = value?.let { deviceText(it, MAX_ERROR_CHARS) } }
@@ -137,6 +141,8 @@ class AudioMonitor(private val context: Context) {
 
     private fun loop(src: PcmSource, t: AudioTrack) {
         val buf = ByteArray(CHUNK_BYTES)
+        val out = ByteArray(CHUNK_BYTES)
+        val delay = PcmDelay(PcmDelay.bytesFor(MAX_DELAY_MS, SAMPLE_RATE, CHANNELS) + CHUNK_BYTES)
         var peak = 0
         var windowStart = SystemClock.elapsedRealtime()
         while (running) {
@@ -149,7 +155,8 @@ class AudioMonitor(private val context: Context) {
                 }
                 continue
             }
-            t.write(buf, 0, n)
+            val due = delay.process(buf, n, PcmDelay.bytesFor(delayMs, SAMPLE_RATE, CHANNELS), out)
+            if (due > 0) t.write(out, 0, due)
             sink?.invoke(buf, n)
             peak = maxOf(peak, peak16(buf, n))
             val now = SystemClock.elapsedRealtime()
@@ -164,6 +171,8 @@ class AudioMonitor(private val context: Context) {
     companion object {
         const val SAMPLE_RATE = 48_000
         const val CHANNELS = 2
+        /** Same ceiling as the UI slider (Tokens.AudioDelayMaxMs); sizes the delay ring (~56 KB). */
+        const val MAX_DELAY_MS = 300
         private const val LEVEL_WINDOW_MS = 250L
         /** 20 ms of 48 kHz stereo 16-bit. */
         private const val CHUNK_BYTES = SAMPLE_RATE / 50 * CHANNELS * 2

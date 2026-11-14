@@ -179,6 +179,7 @@ internal fun SettingsPanel(
             if (s.audioOn && s.audio != AudioMonitor.Result.STARTED) s.audioError?.let { Text(it, style = Type.Technical, maxLines = 2, overflow = TextOverflow.Ellipsis) } // for bug reports
             if (s.audioOn && s.audio == AudioMonitor.Result.STARTED) SoundMeter(s.audioLevel)
             VolumeRow(s.volume, enabled = s.audioOn, onChange = c::setVolume)
+            AudioDelayRow(s.audioDelayMs, enabled = s.audioOn && s.audio != AudioMonitor.Result.NO_DEVICE, onChange = c::setAudioDelay)
 
             Section("Gravações")
             RecordingsRow(s.lastRecording != null, onOpenLast)
@@ -447,30 +448,71 @@ private fun SoundMeter(level: Float) {
 }
 
 /** §4.9 volume: 4dp gradient track, 20dp white thumb, 48dp touch area, % on the right. Free while recording. */
+@Composable
+private fun VolumeRow(volume: Float, enabled: Boolean, onChange: (Float) -> Unit) = Row(
+    Modifier.fillMaxWidth().alpha(if (enabled) 1f else Tokens.DisabledAlpha),
+    horizontalArrangement = Arrangement.spacedBy(Tokens.Md),
+    verticalAlignment = Alignment.CenterVertically,
+) {
+    SignalSlider(volume, onChange, enabled, Modifier.weight(1f).semantics { contentDescription = "Volume" })
+    Text("${(volume * PERCENT).roundToInt()}%", style = Type.Chip)
+}
+
+/** §12.5: "Atraso do som" + value, the §4.9 slider in 10 ms steps, caption. Free while recording (playback only). */
+@Composable
+private fun AudioDelayRow(ms: Int, enabled: Boolean, onChange: (Int) -> Unit) = Column(
+    Modifier.fillMaxWidth().alpha(if (enabled) 1f else Tokens.DisabledAlpha),
+) {
+    Row(Modifier.padding(start = Tokens.Xs), verticalAlignment = Alignment.CenterVertically) {
+        Text("Atraso do som", style = Type.Item, modifier = Modifier.weight(1f))
+        Text(audioDelayLabel(ms), style = Type.Chip)
+    }
+    val max = Tokens.AudioDelayMaxMs
+    val step = Tokens.AudioDelayStepMs
+    SignalSlider(
+        value = ms.toFloat(),
+        onChange = { onChange((it / step).roundToInt() * step) },
+        enabled = enabled,
+        modifier = Modifier.fillMaxWidth().semantics {
+            contentDescription = "Atraso do som"
+            stateDescription = if (ms == 0) "Sem atraso" else "$ms milissegundos"
+        },
+        range = 0f..max.toFloat(),
+        steps = max / step - 1, // intermediate positions: 0..300 by 10 = 31 positions
+    )
+    Text("Se o som chegar antes da imagem, atrase até os dois baterem.", style = Type.Caption)
+}
+
+internal fun audioDelayLabel(ms: Int) = if (ms == 0) "Sem atraso" else "+$ms ms"
+
+/** §4.9 slider: 4dp gradient track, 20dp white thumb, 48dp touch area. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun VolumeRow(volume: Float, enabled: Boolean, onChange: (Float) -> Unit) {
+private fun SignalSlider(
+    value: Float,
+    onChange: (Float) -> Unit,
+    enabled: Boolean,
+    modifier: Modifier,
+    range: ClosedFloatingPointRange<Float> = 0f..1f,
+    steps: Int = 0,
+) {
     val interaction = remember { MutableInteractionSource() }
-    Row(
-        Modifier.fillMaxWidth().alpha(if (enabled) 1f else Tokens.DisabledAlpha),
-        horizontalArrangement = Arrangement.spacedBy(Tokens.Md),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Slider(
-            value = volume,
-            onValueChange = onChange,
-            enabled = enabled,
-            interactionSource = interaction,
-            modifier = Modifier.weight(1f).then(focusRing(interaction, ChipShape)).semantics { contentDescription = "Volume" },
-            thumb = { Box(Modifier.size(Tokens.SliderThumb).clip(CircleShape).background(Tokens.Text)) },
-            track = { state ->
-                Box(Modifier.fillMaxWidth().height(Tokens.SliderTrack).clip(CircleShape).background(Tokens.BarOff)) {
-                    Box(Modifier.fillMaxWidth(state.value.coerceIn(0f, 1f)).height(Tokens.SliderTrack).background(Tokens.GradientSignal))
-                }
-            },
-        )
-        Text("${(volume * PERCENT).roundToInt()}%", style = Type.Chip)
-    }
+    Slider(
+        value = value,
+        onValueChange = onChange,
+        enabled = enabled,
+        valueRange = range,
+        steps = steps,
+        interactionSource = interaction,
+        modifier = modifier.then(focusRing(interaction, ChipShape)),
+        thumb = { Box(Modifier.size(Tokens.SliderThumb).clip(CircleShape).background(Tokens.Text)) },
+        track = { state ->
+            val fill = (state.value - range.start) / (range.endInclusive - range.start)
+            Box(Modifier.fillMaxWidth().height(Tokens.SliderTrack).clip(CircleShape).background(Tokens.BarOff)) {
+                Box(Modifier.fillMaxWidth(fill.coerceIn(0f, 1f)).height(Tokens.SliderTrack).background(Tokens.GradientSignal))
+            }
+        },
+    )
 }
 
 internal const val PERCENT = 100
