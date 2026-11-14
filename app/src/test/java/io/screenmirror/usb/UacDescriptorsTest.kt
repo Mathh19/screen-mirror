@@ -1,5 +1,6 @@
 package io.screenmirror.usb
 
+import io.screenmirror.domain.CardAudio
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -39,6 +40,14 @@ class UacDescriptorsTest {
         assertNull(UacDescriptors.plan(UacDescriptors.parse(card(2, listOf(44_100))), 1, 1)) // no 48k
         assertNull(UacDescriptors.plan(UacDescriptors.parse(card(2, listOf(48_000), packet = 64)), 1, 1)) // packet too small
         assertEquals(emptyList<UacStream>(), UacDescriptors.parse(card(2, listOf(48_000), protocol = 0x20))) // UAC2
+    }
+
+    @Test fun `summary reports what the app plays, or the announced stream when unsupported (I-20)`() {
+        val ms2109 = UacDescriptors.parse(card(1, listOf(96_000)))
+        assertEquals(CardAudio(48_000, 2, 16, supported = true), UacDescriptors.summary(ms2109, 0x534d, 0x2109))
+        val cd = UacDescriptors.parse(card(2, listOf(44_100)))
+        assertEquals(CardAudio(44_100, 2, 16, supported = false), UacDescriptors.summary(cd, 1, 1))
+        assertNull(UacDescriptors.summary(emptyList(), 1, 1))
     }
 
     @Test fun `hostile input never throws (S-01)`() {

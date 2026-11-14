@@ -5,6 +5,7 @@ import android.hardware.usb.UsbDevice
 import android.hardware.usb.UsbDeviceConnection
 import android.hardware.usb.UsbInterface
 import android.hardware.usb.UsbManager
+import io.screenmirror.domain.CardAudio
 import io.screenmirror.domain.VideoMode
 import io.screenmirror.domain.fpsOf
 import io.screenmirror.domain.pickAltSetting
@@ -38,6 +39,8 @@ class UvcCamera private constructor(
     private val device: UsbDevice,
     private val connection: UsbDeviceConnection,
     val info: UvcInfo,
+    /** I-20: the card's UAC audio as announced in the same descriptors (null = none). */
+    val audio: CardAudio?,
 ) : Closeable {
 
     private val claimed = mutableListOf<UsbInterface>()
@@ -101,9 +104,10 @@ class UvcCamera private constructor(
         fun open(manager: UsbManager, device: UsbDevice): UvcCamera {
             val connection = manager.openDevice(device) ?: throw IOException("openDevice failed")
             try {
-                val info = UvcDescriptors.parse(connection.rawDescriptors ?: ByteArray(0))
-                    ?: throw IOException("not a UVC streaming device")
-                return UvcCamera(device, connection, info).apply {
+                val raw = connection.rawDescriptors ?: ByteArray(0)
+                val info = UvcDescriptors.parse(raw) ?: throw IOException("not a UVC streaming device")
+                val audio = UacDescriptors.summary(UacDescriptors.parse(raw), device.vendorId, device.productId)
+                return UvcCamera(device, connection, info, audio).apply {
                     if (info.controlInterface >= 0) claim(info.controlInterface)
                     claim(info.streamingInterface)
                 }

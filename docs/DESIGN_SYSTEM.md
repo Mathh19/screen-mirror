@@ -402,6 +402,7 @@ Ajustes · Fechar ajustes · Gravar · Parar gravação · Abrir última gravaç
 - **Toque travado (§12.4):** o aviso usa o ponto `mint`, porque §4.2 não tem cor “informativa”. O anel volta a zero com `ChipMs` (120ms), sem token próprio. No TalkBack, o toque duplo na dica destrava direto: é uma ação de acessibilidade, que a palma apoiada não dispara. O estado não é lembrado; o app sempre abre destravado (decisão do PO).
 - **Zoom (§12.2):** o indicador só diz “Toque para voltar ao tamanho normal” quando é botão; durante a pinça, diz só “Zoom 2,0×”. Na volta a 1× (200ms), o deslocamento encolhe em linha reta junto com o zoom.
 - **Girar/espelhar (§12.1):** a gravação usa a orientação do momento em que começou; como os chips ficam bloqueados durante a gravação, tela e arquivo nunca divergem.
+- **Sobre a placa (§12.6):** a entrada só aparece com uma placa aberta (inclusive sem formato suportado, quando o relatório é mais útil). Sem nome legível, mostra “Placa de captura”. Toda linha YUY2 leva “sem compressão”, porque o diálogo já nomeia cada formato. A lista mostra até 48 linhas e depois “e mais {n}”; o relatório tem no máximo 4 000 caracteres (regra 4). Áudio UAC fora de 48 kHz/16 bit aparece com o sufixo “não suportado”; se só a entrada do sistema funciona (ex.: UAC2), mostra 48 kHz · estéreo. “Copiar relatório” ocupa a largura toda, com “Fechar” embaixo à direita, para caber em 360dp.
 
 ---
 

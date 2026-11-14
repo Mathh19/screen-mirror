@@ -64,9 +64,18 @@ class UvcDescriptorsTest {
         assertTrue(info.modes[2].supported)
         assertEquals(VideoFormat.UNSUPPORTED, info.modes[3].format)
         assertEquals(4, info.modes[3].formatIndex)
+        assertEquals("NV12", info.modes[3].formatName) // B-21: named in reports
+        assertEquals("00000000", info.modes[1].formatName) // GUID without a printable fourcc: hex, never raw bytes
         // Format descriptor too short to hold the GUID: unsupported, never read past the end (S-01).
         val short = bytes(20, 0x24, 0x04, 5, *yuy2Guid) + frame(0x05, 1, 8, 8, 333_333)
         assertEquals(VideoFormat.UNSUPPORTED, UvcDescriptors.parse(head + short + alts)!!.modes.last().format)
+    }
+
+    @Test fun `UVC version comes from the VideoControl header`() {
+        val vcHeader = bytes(13, 0x24, 0x01, *le16(0x0110), *le16(13), *le32(0), 1, 1)
+        val withHeader = head.copyOfRange(0, 9) + vcHeader + head.copyOfRange(9, head.size) + alts
+        assertEquals(0x0110, UvcDescriptors.parse(withHeader)!!.uvcVersion)
+        assertEquals(0, UvcDescriptors.parse(device)!!.uvcVersion)
     }
 
     @Test fun `superspeed companion overrides packet size`() {

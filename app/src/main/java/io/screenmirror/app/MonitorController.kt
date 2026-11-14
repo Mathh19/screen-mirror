@@ -14,6 +14,7 @@ import android.util.Log
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import io.screenmirror.domain.CardInfo
 import io.screenmirror.domain.Guides
 import io.screenmirror.domain.Orientation
 import io.screenmirror.domain.ScaleMode
@@ -51,6 +52,8 @@ data class NoticeItem(val notice: Notice, val detail: String? = null, val id: Lo
 data class UiState(
     val connection: Connection = Connection.NO_DEVICE,
     val modes: List<VideoMode> = emptyList(),
+    /** I-20: set while a card is open (even with no usable format), null otherwise. */
+    val card: CardInfo? = null,
     val mode: VideoMode? = null,
     val fps: Int = 0,
     /** fps the device committed in probe/commit (may differ from [fps]). */
@@ -172,11 +175,15 @@ class MonitorController(private val context: Context, background: Int, private v
         // Phones that don't expose the card as an audio input get it straight from USB (UAC1).
         audio.usbFallback = { UsbAudioInput.open(usbManager, device) }
         val modes = cam.info.modes
+        val card = CardInfo(
+            AudioMonitor.deviceText(device.productName ?: "", AudioMonitor.MAX_NAME_CHARS), // SEC-03: iProduct is device-supplied
+            device.vendorId, device.productId, cam.info.uvcVersion, cam.audio,
+        )
         val (mode, fps) = pickMode(modes, settings) ?: run {
-            ui { it.copy(connection = Connection.NO_DEVICE, modes = modes).withNotice(Notice.NO_SUPPORTED_FORMAT, formatsFound(modes)) }
+            ui { it.copy(connection = Connection.NO_DEVICE, modes = modes, card = card).withNotice(Notice.NO_SUPPORTED_FORMAT, formatsFound(modes)) }
             return@work
         }
-        ui { it.copy(modes = modes) }
+        ui { it.copy(modes = modes, card = card) }
         startStream(mode, fps)
         startAudioIfWanted()
     }
@@ -359,8 +366,8 @@ class MonitorController(private val context: Context, background: Int, private v
 
     /** Technical detail for NO_SUPPORTED_FORMAT: what the card offers vs. what we decode (RN-02). */
     private fun formatsFound(modes: List<VideoMode>): String {
-        val found = modes.map { if (it.format == VideoFormat.UNSUPPORTED) "outro" else "${it.format} sem fps válido" }
-            .distinct().joinToString().ifEmpty { "nenhum" }
+        val found = modes.map { if (it.format == VideoFormat.UNSUPPORTED) it.formatName else "${it.format} sem fps válido" }
+            .distinct().take(MAX_LISTED).joinToString().ifEmpty { "nenhum" } // SEC-04: the device decides how many
         return "Suportados: MJPEG, YUY2 · encontrados: $found"
     }
 
@@ -375,7 +382,7 @@ class MonitorController(private val context: Context, background: Int, private v
         deviceName = null
         active = null
         ui {
-            val off = it.copy(connection = Connection.NO_DEVICE, mode = null, modes = emptyList(), measuredFps = 0, audio = null, audioError = null)
+            val off = it.copy(connection = Connection.NO_DEVICE, mode = null, modes = emptyList(), card = null, measuredFps = 0, audio = null, audioError = null)
             if (notice != null) off.withNotice(notice, detail) else off
         }
     }
@@ -410,5 +417,8 @@ class MonitorController(private val context: Context, background: Int, private v
         main.post { state = update(state) }
     }
 
-    private companion object { const val TAG = "MonitorController" }
+    private companion object {
+        const val TAG = "MonitorController"
+        const val MAX_LISTED = 6
+    }
 }

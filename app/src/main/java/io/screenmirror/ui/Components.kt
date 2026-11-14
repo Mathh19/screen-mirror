@@ -363,9 +363,9 @@ fun SignalRing(icon: ImageVector, spinning: Boolean) = Box(Modifier.size(Tokens.
     Icon(icon, contentDescription = null, tint = Tokens.Text, modifier = Modifier.size(Tokens.EmptyRingIcon))
 }
 
-/** Main call to action (onboarding "Continuar"): violetStrong, white text, 56dp, fully rounded. */
+/** Main call to action (onboarding "Continuar"): violetStrong, white text, 56dp, fully rounded. [icon] leads in mint (§12.6 ✓). */
 @Composable
-fun PrimaryButton(text: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+fun PrimaryButton(text: String, modifier: Modifier = Modifier, icon: ImageVector? = null, onClick: () -> Unit) {
     val interaction = remember { MutableInteractionSource() }
     val (_, scale) = pressScale(interaction)
     Box(
@@ -378,7 +378,12 @@ fun PrimaryButton(text: String, modifier: Modifier = Modifier, onClick: () -> Un
             .clickable(interactionSource = interaction, indication = null, role = Role.Button, onClick = onClick)
             .padding(horizontal = Tokens.Xxl),
         contentAlignment = Alignment.Center,
-    ) { Text(text, style = Type.Button) }
+    ) {
+        Row(horizontalArrangement = Arrangement.spacedBy(Tokens.Sm), verticalAlignment = Alignment.CenterVertically) {
+            icon?.let { Icon(it, contentDescription = null, tint = Tokens.Mint) }
+            Text(text, style = Type.Button)
+        }
+    }
 }
 
 /** §4.1 status pill: 40dp, fully rounded overlay surface. */

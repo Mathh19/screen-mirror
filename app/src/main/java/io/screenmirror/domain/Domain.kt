@@ -20,6 +20,8 @@ data class VideoMode(
     val height: Int,
     val intervals: List<Int>,
     val maxFrameBytes: Int,
+    /** Technical name for reports (B-21): MJPEG, or the fourcc in the format GUID (YUY2, NV12, H264…), else its hex. */
+    val formatName: String = format.name,
 ) {
     val supported get() = format != VideoFormat.UNSUPPORTED && fpsOptions.isNotEmpty()
 
@@ -45,6 +47,12 @@ data class Settings(
     val orientation: Orientation = Orientation(),
     val guides: Guides = Guides.NONE,
 )
+
+/** I-20 "Sobre a placa". [name] arrives sanitized (SEC-03); [uvcVersion] is BCD (0x0100 = 1.00). */
+data class CardInfo(val name: String, val vendorId: Int, val productId: Int, val uvcVersion: Int, val audio: CardAudio?)
+
+/** The card's audio as the app sees it; [supported] = the app can play it (48 kHz stereo 16-bit after quirks). */
+data class CardAudio(val rateHz: Int, val channels: Int, val bits: Int, val supported: Boolean)
 
 /** I-01: fixes the source itself (a camera mounted upside down), so it also goes into the recording. */
 data class Orientation(val rotate180: Boolean = false, val mirrorH: Boolean = false, val mirrorV: Boolean = false) {

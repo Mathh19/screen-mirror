@@ -2,6 +2,7 @@ package io.screenmirror.usb
 
 import android.hardware.usb.UsbDevice
 import android.hardware.usb.UsbManager
+import io.screenmirror.domain.CardAudio
 import io.screenmirror.domain.PcmSource
 import io.screenmirror.domain.packetBytes
 import java.io.IOException
@@ -86,6 +87,13 @@ object UacDescriptors {
             }
         }
         return out
+    }
+
+    /** I-20: what the card's audio is to the app — the [plan]'s output if one fits, else the first stream as announced. */
+    fun summary(streams: List<UacStream>, vendorId: Int, productId: Int): CardAudio? {
+        if (plan(streams, vendorId, productId) != null) return CardAudio(RATE, 2, 16, supported = true)
+        val s = streams.firstOrNull() ?: return null
+        return CardAudio(s.rates.first(), s.channels, s.bits, supported = false)
     }
 
     /** Picks a 48 kHz stereo 16-bit stream (after the MS2109 quirk), or null if none fits. */

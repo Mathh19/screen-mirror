@@ -55,38 +55,48 @@ private val thirdParties = listOf(
     ThirdParty("Fonte Satoshi — Indian Type Foundry", "ITF Free Font License 2.0", "https://www.fontshare.com/fonts/satoshi"),
 )
 
-/** §4.12: open-source notices required to ship the APK. Max 400dp, radius 24, 70 % scrim; ✕, "Fechar", Back or tap outside close. */
+/** §4.12: open-source notices required to ship the APK. */
 @Composable
-fun LicensesPanel(onClose: () -> Unit) = Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-    val window = (LocalView.current.parent as? DialogWindowProvider)?.window
-    SideEffect { window?.setDimAmount(Tokens.DialogScrimAlpha) }
-    val close = remember { FocusRequester() }
-    LaunchedEffect(Unit) { close.requestFocus() }
+fun LicensesPanel(onClose: () -> Unit) = AppDialog("Licenças de código aberto", onClose, closeFocus = true) {
     var showApache by remember { mutableStateOf(false) }
-    GlassCard(Modifier.padding(Tokens.Xxl).widthIn(max = Tokens.DialogMaxWidth), RoundedCornerShape(Tokens.RadiusSheet)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Licenças de código aberto", style = Type.Title, modifier = Modifier.weight(1f))
-            RoundButton("Fechar", onClick = onClose, modifier = Modifier.focusRequester(close), size = Tokens.Touch) {
-                Icon(Icons.Filled.Close, contentDescription = null, tint = Tokens.Text, modifier = Modifier.size(Tokens.IconSmall))
+    // weight(fill = false): header and "Fechar" stay fixed, the list scrolls when the screen is short.
+    // Padding inside the scroll so the focus ring of the first/last item isn't clipped.
+    Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(vertical = Tokens.Sm)) {
+        thirdParties.forEach { n ->
+            FocusableItem {
+                Text(n.name, style = Type.Body)
+                Text("${n.license} · ${n.url}", style = Type.Technical)
             }
         }
-        // weight(fill = false): header and "Fechar" stay fixed, the list scrolls when the screen is short.
-        // Padding inside the scroll so the focus ring of the first/last item isn't clipped.
-        Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(vertical = Tokens.Sm)) {
-            thirdParties.forEach { n ->
-                FocusableItem {
-                    Text(n.name, style = Type.Body)
-                    Text("${n.license} · ${n.url}", style = Type.Technical)
+        ListButton(if (showApache) "Ocultar texto da Apache License 2.0" else "Ver texto da Apache License 2.0") {
+            showApache = !showApache
+        }
+        if (showApache) ApacheLicenseText()
+    }
+    Box(Modifier.align(Alignment.End)) { TextAction("Fechar", Tokens.VioletText, onClose) }
+}
+
+/**
+ * §4.12 dialog shell: max 400dp, radius 24, 70 % scrim, title + ✕. Back or tap outside closes.
+ * [closeFocus]: the D-pad starts on ✕ (else the caller focuses its own first control).
+ */
+@Composable
+internal fun AppDialog(title: String, onClose: () -> Unit, closeFocus: Boolean = false, content: @Composable ColumnScope.() -> Unit) =
+    Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        val window = (LocalView.current.parent as? DialogWindowProvider)?.window
+        SideEffect { window?.setDimAmount(Tokens.DialogScrimAlpha) }
+        val close = remember { FocusRequester() }
+        if (closeFocus) LaunchedEffect(Unit) { close.requestFocus() }
+        GlassCard(Modifier.padding(Tokens.Xxl).widthIn(max = Tokens.DialogMaxWidth), RoundedCornerShape(Tokens.RadiusSheet)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(title, style = Type.Title, modifier = Modifier.weight(1f))
+                RoundButton("Fechar", onClick = onClose, modifier = Modifier.focusRequester(close), size = Tokens.Touch) {
+                    Icon(Icons.Filled.Close, contentDescription = null, tint = Tokens.Text, modifier = Modifier.size(Tokens.IconSmall))
                 }
             }
-            ListButton(if (showApache) "Ocultar texto da Apache License 2.0" else "Ver texto da Apache License 2.0") {
-                showApache = !showApache
-            }
-            if (showApache) ApacheLicenseText()
+            content()
         }
-        Box(Modifier.align(Alignment.End)) { TextAction("Fechar", Tokens.VioletText, onClose) }
     }
-}
 
 /** One focusable item per paragraph, so the D-pad can walk (and scroll) the whole text. */
 @Composable
@@ -104,7 +114,7 @@ internal fun licenseParagraphs(text: String): List<String> =
 
 /** Focusable so the D-pad can walk (and scroll) the list; reads as one item for TalkBack. */
 @Composable
-private fun FocusableItem(content: @Composable ColumnScope.() -> Unit) {
+internal fun FocusableItem(content: @Composable ColumnScope.() -> Unit) {
     val interaction = remember { MutableInteractionSource() }
     val shape = RoundedCornerShape(Tokens.RadiusChip)
     Column(

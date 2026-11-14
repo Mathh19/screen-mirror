@@ -58,7 +58,6 @@ Recursos novos para o usuário ficam em [ROADMAP.md](ROADMAP.md) (I-xx). Aqui s�
 | B-09 | Gravação em background (foreground service) — RN-12 | PO decide |
 | B-10 | Captura de tela (foto) · iPadOS (v2) | PO |
 | B-18 | Tolerância de arredondamento no step de fps contínuo (só se uma placa real precisar) | dev |
-| B-21 | Nomear formatos não suportados (NV12, H.264) no detalhe: guardar fourcc em VideoMode | dev |
 | B-22 | Conversão YUY2 em Rust/GPU se 1080p sem compressão em fps alto for necessário (`ponytail:` em Yuy2.kt) | dev |
 | B-15 | Validar em TV/D-pad e TalkBack: foco volta ao esconder overlay, Back no painel, leitura do switch (T-15) | qa |
 | B-23 | "Aplicando…" no chip/predefinição (controller expor modo pendente) e indicador de página no onboarding | dev |

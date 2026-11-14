@@ -94,7 +94,8 @@ private val ChipShape = RoundedCornerShape(Tokens.RadiusChip)
 private val CardShape = RoundedCornerShape(Tokens.RadiusCard)
 
 /**
- * §4.10: Ajustes → [recording notice] → QUALIDADE → TAMANHO DA IMAGEM (+ girar/espelhar) → GUIAS → SOM → GRAVAÇÕES → footer.
+ * §4.10: Ajustes → [recording notice] → QUALIDADE → TAMANHO DA IMAGEM (+ girar/espelhar) → GUIAS → SOM (+ atraso) →
+ * GRAVAÇÕES → Sobre a placa → footer.
  * [sheet] = bottom sheet (< 600dp) with a handle; else the full-height side panel.
  */
 @Composable
@@ -112,6 +113,10 @@ internal fun SettingsPanel(
     var advanced by remember { mutableStateOf(current == null) } // a custom mode is only visible in Avançado
     var licenses by remember { mutableStateOf(false) }
     if (licenses) LicensesPanel { licenses = false }
+    var about by remember { mutableStateOf(false) }
+    val card = s.card
+    if (about && card != null) AboutCardPanel(card, s.modes, s.audio == AudioMonitor.Result.STARTED) { about = false }
+    LaunchedEffect(card) { if (card == null) about = false } // §12.6: unplugging the card closes it
     // CA-05: D-pad lands on the 1st enabled control (presets are disabled while recording).
     val firstControl = remember { FocusRequester() }
     val focusPreset = !locked && presets.isNotEmpty()
@@ -183,6 +188,7 @@ internal fun SettingsPanel(
 
             Section("Gravações")
             RecordingsRow(s.lastRecording != null, onOpenLast)
+            if (card != null) ListButton("Sobre a placa") { about = true } // works while recording (§12.6)
 
             Column(Modifier.padding(top = Tokens.Sm)) {
                 Text("${stringResource(R.string.app_name)} ${appVersion()}", style = Type.Caption)
@@ -551,7 +557,7 @@ private fun RecordingsRow(hasLast: Boolean, onOpenLast: () -> Unit) {
 // getPackageInfo(String, Int) is deprecated on API 33+ but still correct; our own package never throws.
 @Suppress("DEPRECATION")
 @Composable
-private fun appVersion(): String {
+internal fun appVersion(): String {
     val context = LocalContext.current
     return remember { context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "" }
 }

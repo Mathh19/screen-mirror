@@ -176,7 +176,7 @@ class AudioMonitor(private val context: Context) {
         private const val LEVEL_WINDOW_MS = 250L
         /** 20 ms of 48 kHz stereo 16-bit. */
         private const val CHUNK_BYTES = SAMPLE_RATE / 50 * CHANNELS * 2
-        private const val MAX_NAME_CHARS = 40
+        const val MAX_NAME_CHARS = 40
         private const val MAX_ERROR_CHARS = 200
         private val CONTROL = Regex("""\p{Cc}+""")
         private val FORMAT = Regex("""\p{Cf}""")
