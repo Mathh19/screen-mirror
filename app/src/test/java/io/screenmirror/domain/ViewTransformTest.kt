@@ -42,4 +42,12 @@ class ViewTransformTest {
         assertEquals(0f, z.panX)
         assertEquals(125f, z.panY) // (750 − 500) / 2
     }
+
+    @Test fun `BUG-01 rotating the screen pulls the pan back inside the new view`() {
+        val landscape = Zoom(2f).pinch(1f, dx = 10_000f) // panX 500 in 1000×500
+        val portrait = Bounds(0f, 375f, 500f, 625f) // same 2:1 image fit in a 500×1000 view
+        val z = landscape.clamped(500, 1000, portrait, 4f)
+        assertEquals(250f, z.panX) // (1000 − 500) / 2
+        assertEquals(0f, z.panY) // 500 tall at 2×: still inside 1000
+    }
 }

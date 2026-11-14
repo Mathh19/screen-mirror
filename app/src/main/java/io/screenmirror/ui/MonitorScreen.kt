@@ -198,6 +198,8 @@ fun MonitorScreen(c: MonitorController) {
         // Same rectangle the renderer draws the 1× image in (the SurfaceView fills this box).
         val (viewW, viewH) = constraints.maxWidth to constraints.maxHeight
         val image = s.mode?.takeIf { streaming }?.let { scaleBounds(s.scale, it.width, it.height, viewW, viewH) }
+        // BUG-01: rotating the screen (configChanges keeps this composition) resizes the view; pull the pan back inside.
+        LaunchedEffect(viewW, viewH) { image?.let { zoom = zoom.clamped(viewW, viewH, it, Tokens.ZoomMax) } }
         val zoomable = image != null && !tv && !panel && !locked
         val zoomed = zoom.scale > 1f
         VideoSurface(c.renderer)
