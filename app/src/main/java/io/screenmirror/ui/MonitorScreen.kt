@@ -114,6 +114,7 @@ import io.screenmirror.media.AudioMonitor
 import io.screenmirror.media.FrameRenderer
 import java.util.Locale
 import kotlin.math.roundToInt
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -140,15 +141,17 @@ fun MonitorScreen(c: MonitorController) {
     var zoomHintAt by remember { mutableLongStateOf(0L) }
     var zoomHint by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
-    LaunchedEffect(s.mode, s.scale, streaming) { zoom = Zoom() }
+    // BUG-03: a new pinch (or a reset) takes over from a running double-tap animation instead of fighting it.
+    var resetJob by remember { mutableStateOf<Job?>(null) }
+    LaunchedEffect(s.mode, s.scale, streaming) { resetJob?.cancel(); zoom = Zoom() }
     LaunchedEffect(zoomHintAt) { if (zoomHintAt > 0) { zoomHint = true; delay(Tokens.ZoomHintMs); zoomHint = false } }
     SideEffect { c.renderer.zoom = zoom }
     val resetZoom = {
         val from = zoom
-        scope.launch {
+        resetJob?.cancel()
+        resetJob = scope.launch {
             animate(1f, 0f, animationSpec = tween(Tokens.ZoomResetMs)) { t, _ -> zoom = Zoom(1 + (from.scale - 1) * t, from.panX * t, from.panY * t) }
         }
-        Unit
     }
 
     // RF-07: controls hide after a timeout (even with D-pad focus on one), never while the panel is open or without signal.
@@ -214,6 +217,7 @@ fun MonitorScreen(c: MonitorController) {
                 .pointerInput(zoomable, image) {
                     if (!zoomable || image == null) return@pointerInput
                     detectTransformGestures { centroid, pan, factor, _ ->
+                        resetJob?.cancel()
                         zoom = zoom.pinched(factor, centroid.x, centroid.y, pan.x, pan.y, viewW, viewH, image, Tokens.ZoomMax)
                         if (factor != 1f) zoomHintAt = SystemClock.elapsedRealtime()
                     }
