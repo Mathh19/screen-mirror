@@ -172,6 +172,23 @@ object Tokens {
     const val PulseMs = 1_200
     const val PulseMinAlpha = 0.25f
     const val TimerTickMs = 500L
+
+    // §12 v0.3 features
+    val GuideLine = Text.copy(alpha = 0.70f) // framing guides (I-04): light stroke over a dark halo, like the focus ring
+    val GuideHalo = Bg.copy(alpha = 0.45f)
+    val GuideStroke = 1.dp
+    val GuideHaloStroke = 3.dp
+    const val SafeAreaAction = 0.90f // solid rectangle
+    const val SafeAreaTitle = 0.80f // dashed rectangle
+    const val GridDivisions = 4
+    const val ZoomMax = 4f // I-02
+    const val ZoomResetMs = 200
+    const val ZoomHintMs = 1_000L
+    const val UnlockHoldMs = 2_000L // I-07
+    const val UnlockHintMs = 3_000L
+    const val AudioDelayMaxMs = 300 // I-12
+    const val AudioDelayStepMs = 10
+    const val CopiedMs = 2_000L // I-20 "Copiado"
 }
 
 /** Satoshi, fetched at build time (see app/build.gradle.kts). */

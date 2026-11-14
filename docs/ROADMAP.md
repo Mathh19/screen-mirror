@@ -13,7 +13,7 @@
 | I-02 | Zoom com pinça e arrastar | 🔧🎥 | P | Só na visualização. Toque duplo volta a 1×. D-pad: sem zoom (TV). |
 | I-04 | Guias de enquadramento: terços, grade, área segura 90%/80% | 🎥 | P | Só na tela, nunca na gravação. |
 | I-07 | Travar o toque | 🎮 | P | Ícone de cadeado no overlay. Destravar com toque longo de 2 s. Teclas físicas e D-pad continuam. |
-| I-12 | Sincronia de áudio: atrasar o som de 0 a +300 ms | 🎮🎥 | P | Na seção SOM, passo de 10 ms, persistido. Não afeta a gravação. |
+| I-12 | Sincronia de áudio: atrasar o som de 0 a +300 ms | 🎮🎥 | P | Na seção SOM, passo de 10 ms, persistido. Não afeta a gravação. Atrasa o som para alcançar o vídeo; não corrige fone Bluetooth, que já atrasa o som (design §12). |
 | I-20 | Tela "Sobre a placa" com botão "Copiar relatório" | 🔧 | P | Mostra modos, formatos (incluindo os não suportados, fourcc → B-21) e áudio. O texto vem sanitizado (regra 4). Nada sai do aparelho sem ação do usuário. |
 
 ## v0.4: diferenciais

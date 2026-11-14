@@ -209,7 +209,7 @@ Desabilitado = opacidade 40–45%, sem interação.
 ### 4.10 Painel / folha de ajustes
 - **< 600dp:** folha que sobe de baixo, até 72% da altura, com alça e scrim preto 45%. Fecha com ✕, com toque fora ou com Voltar. Os botões inferiores somem enquanto ela está aberta.
 - **≥ 600dp:** painel lateral direito de 360dp, altura total, rolável. O pill, os avisos e os botões se deslocam para a esquerda. Tocar no vídeo fecha o painel.
-- **Ordem:** Cabeçalho → [aviso de gravação] → QUALIDADE (predefinições + Avançado) → TAMANHO DA IMAGEM → SOM → GRAVAÇÕES → rodapé (versão + licenças).
+- **Ordem:** Cabeçalho → [aviso de gravação] → QUALIDADE (predefinições + Avançado) → TAMANHO DA IMAGEM (+ girar/espelhar, §12.1) → GUIAS (§12.3) → SOM (+ atraso, §12.5) → GRAVAÇÕES → Sobre a placa (§12.6) → rodapé (versão + licenças).
 - **Foco:** ao abrir, vai para o 1º controle habilitado. Ao fechar, volta para o botão Ajustes (ou o bloco Ajustes, na TV).
 
 ### 4.11 Estado vazio
@@ -402,3 +402,87 @@ Ajustes · Fechar ajustes · Gravar · Parar gravação · Abrir última gravaç
 - **Estado vazio:** a 4ª peça diz "Este tablet" quando a menor largura da tela é ≥ 600dp.
 - **Licenças:** o scrim de 70% é o *dim* da janela do diálogo; tocar na margem de 24dp em volta do cartão não fecha.
 - **Onboarding:** sem indicador de página; em telas ≥ 600dp, texto à esquerda e lista/botão à direita.
+
+---
+
+## 12. Recursos v0.3
+
+UI de I-01, I-02, I-04, I-07, I-12 e I-20 ([ROADMAP](ROADMAP.md)). Só reaproveita componentes de §4; os tokens novos estão em §12.7.
+**Aviso de gravação (substitui o texto de §7.3):** “Pare a gravação para alterar qualidade, som ou girar a imagem.”
+
+### 12.1 Girar e espelhar (I-01) — painel, seção TAMANHO DA IMAGEM
+| Item | Especificação |
+|---|---|
+| Lugar | Abaixo da frase de §4.8: linha de **3 chips** (§4.7) em colunas iguais, e uma legenda embaixo. |
+| Comportamento | Chips **independentes** (liga/desliga), não rádio: `toggleable`, `Role.Switch`. Ligado = superfície de selecionado (§3.1). Lembrados entre sessões. |
+| Textos | `Girar 180°` · `Espelhar ↔` · `Espelhar ↕` · legenda: “Girar e espelhar também valem para a gravação.” |
+| Gravando | Desabilitados (45%), porque mudam o arquivo. O aviso amarelo do topo explica o motivo. |
+| D-pad / TV | ← → entre os chips, OK alterna. Na TV ficam no painel (bloco **Tela**). |
+| contentDescription | “Girar 180 graus” · “Espelhar na horizontal” · “Espelhar na vertical” + stateDescription “ligado/desligado”. |
+
+### 12.2 Zoom (I-02) — sobre o vídeo, só no toque
+| Item | Especificação |
+|---|---|
+| Gestos | Pinça: de 1× a `ZoomMax` (4×). Arrastar com 1 dedo só quando > 1×, sem passar das bordas da imagem. **Toque duplo** volta a 1× (animação `ZoomResetMs`). Com 1×, o toque duplo não faz nada (fica reservado para a I-08). |
+| Indicador | `Pill` (§4.1, 40dp) com o valor `2,0×` (Chip, tabular), no **canto superior direito**, alinhado ao pill de status (mesma margem de §3.3). Aparece durante a pinça e some `ZoomHintMs` depois. Com os controles visíveis e zoom > 1×, ele fica na tela e vira botão (alvo de 48dp): o toque volta a 1×. |
+| Toque simples | Continua mostrando e ocultando os controles. Para distinguir do toque duplo, ele espera ~300 ms (aceitável). |
+| Bloqueios | Sem zoom com o painel ou a folha aberta, com o toque travado (§12.4) ou na TV. O zoom volta a 1× ao trocar o modo, o tamanho da imagem ou ao reconectar. Não é lembrado. A gravação sai sem zoom. |
+| contentDescription | Indicador: “Zoom 2,0×. Toque para voltar ao tamanho normal”. |
+
+### 12.3 Guias (I-04) — painel, seção nova GUIAS; linhas sobre o vídeo
+| Item | Especificação |
+|---|---|
+| Controle | 4 chips de **escolha única** (§4.7, rádio) em grade de 2 colunas: `Nenhuma` · `Terços` · `Grade` · `Área segura`. Legenda: “Só aparecem na tela; não vão para a gravação.” Ficam liberados durante a gravação. São lembrados. |
+| Desenho | As linhas ficam no **retângulo da imagem** (não da tela) e acompanham o zoom, sem engrossar o traço. Cada linha tem halo `GuideHalo` de 3dp por baixo e traço `GuideLine` de 1dp por cima. O halo escuro aparece no vídeo claro e o traço claro aparece no escuro, como no foco (§3.5). |
+| Terços | 2 + 2 linhas a 1/3 e 2/3. |
+| Grade | 4×4 (3 + 3 linhas). |
+| Área segura | Retângulo de 90% contínuo + retângulo de 80% tracejado (`Dash` 4dp), centralizados. Sem rótulos sobre o vídeo. |
+| Camada | Acima do vídeo e abaixo de pill, avisos e controles. Ficam visíveis com os controles ocultos e com o toque travado. |
+| TV | Igual (o vídeo é o mesmo). Sem foco nas linhas, que são só decoração (`contentDescription = null`). |
+
+### 12.4 Travar o toque (I-07) — overlay; não existe na TV
+| Item | Especificação |
+|---|---|
+| Botão | `RoundButton` de 48dp (`Touch`) com ícone de cadeado aberto, no **canto superior esquerdo** em todos os formatos de toque (§5), alinhado ao centro do pill de status. Some e aparece junto com os controles. |
+| Ao travar | Os controles, o pill e o indicador de zoom somem (como em “controles ocultos”). Aviso informativo (§4.2, 4 s): “Toque travado. Toque e segure o cadeado por 2 s para destravar.” Avisos e guias continuam visíveis; o ✕ dos erros só funciona depois de destravar. |
+| Toque travado | Qualquer toque mostra no **centro** uma `GlassCard` com `RoundButton` de 56dp (cadeado fechado) e o texto “Toque e segure 2 s para destravar” (Corpo). A dica some `UnlockHintMs` depois do último toque. |
+| Progresso | Só conta um toque **novo que começa no cadeado**, para a palma apoiada não destravar. Um anel `RingStroke` em `gradientSignal` enche em `UnlockHoldMs` (linear). Se soltar antes, o anel volta a zero em 120ms. Ao completar: vibração curta, a dica some e os controles voltam. |
+| Teclas | Volume, teclado e D-pad continuam funcionando. Qualquer tecla traz os controles de volta, e OK no botão de cadeado destrava na hora. |
+| contentDescription | Botão: “Travar toque” / “Destravar toque”. Dica: “Destravar toque: toque e segure”. |
+
+### 12.5 Atraso do som (I-12) — painel, seção SOM, abaixo do volume
+| Item | Especificação |
+|---|---|
+| Controle | Linha “Atraso do som” (Item) com o valor à direita (Chip, tabular). Abaixo, o slider de §4.9 (mesmo trilho e polegar) de 0 a 300 ms, com passo de `AudioDelayStepMs` (31 posições). Abaixo, a legenda. |
+| Valor | `Sem atraso` (0) · `+120 ms` (de 10 a 300). |
+| Legenda | “Se o som chegar antes da imagem, atrase até os dois baterem.” |
+| Estados | Desabilitado (45%) com o som desligado ou sem som da placa, como o volume. **Liberado durante a gravação** (não afeta o arquivo). Lembrado. |
+| D-pad | ← → muda de 10 em 10 ms. |
+| contentDescription | “Atraso do som” + stateDescription “120 milissegundos”. |
+
+> Fone Bluetooth **atrasa** o som, e atrasar mais não corrige isso. Por isso a legenda não promete corrigir o Bluetooth.
+
+### 12.6 Sobre a placa (I-20) — painel → diálogo
+| Item | Especificação |
+|---|---|
+| Entrada | `ListButton` “Sobre a placa”, entre GRAVAÇÕES e o rodapé. Funciona durante a gravação. |
+| Diálogo | Mesmo molde de §4.12 (máx. 400dp, raio 24, scrim 70%, lista rolável, itens focáveis para o D-pad rolar). Fecha com ✕, “Fechar” ou Voltar, e também quando a placa é desconectada. |
+| Cabeçalho | Título “Sobre a placa” + nome da placa (Item) + linha mono `VID:PID 534d:2109 · UVC 1.00`. |
+| VÍDEO | Rótulo de seção. Uma linha por formato e resolução: `1920×1080 · 60, 30 fps` (Corpo) + sufixo em Legenda (“sem compressão” / “não suportado”) + nome do formato em mono à direita (`MJPEG`, `YUY2`, `NV12`…). A ordem segue §11 (suportados primeiro). Se a placa não informar nenhum modo: “A placa não informou nenhum modo.” |
+| SOM | Rótulo de seção. `48 kHz · estéreo` + mono `UAC · 16 bit`. Sem áudio: “Esta placa não envia som”. |
+| Botões | Fixos fora da rolagem: `PrimaryButton` “Copiar relatório” (recebe o foco ao abrir) + `TextAction` “Fechar”. Depois de copiar, o botão mostra “Copiado” com ✓ em `mint` por `CopiedMs` e depois volta ao normal. |
+| Relatório | Texto simples, com nomes técnicos permitidos: versão do app, Android e modelo do aparelho, e as mesmas listas. Só os textos sanitizados (regra 4). Vai só para a área de transferência. |
+| contentDescription | “Copiar relatório” · “Fechar”. |
+
+### 12.7 Tokens novos (em `ui/Theme.kt`)
+| Token | Valor | Uso |
+|---|---|---|
+| `GuideLine` | `text` @ 70% | Traço das guias |
+| `GuideHalo` | `bg` @ 45% | Halo das guias (contraste em vídeo claro) |
+| `GuideStroke` / `GuideHaloStroke` | 1dp / 3dp | Espessuras |
+| `SafeAreaAction` / `SafeAreaTitle` | 0,90 / 0,80 | Retângulos da área segura |
+| `GridDivisions` | 4 | Grade 4×4 |
+| `ZoomMax` · `ZoomResetMs` · `ZoomHintMs` | 4× · 200ms · 1 000ms | Zoom |
+| `UnlockHoldMs` · `UnlockHintMs` | 2 000ms · 3 000ms | Travar toque |
+| `AudioDelayMaxMs` · `AudioDelayStepMs` | 300 · 10 | Atraso do som |
+| `CopiedMs` | 2 000ms | Estado “Copiado” |
