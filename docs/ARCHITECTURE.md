@@ -51,6 +51,7 @@ A licença ITF FFL permite **embutir** a fonte no app, mas proíbe **redistribui
 Por isso os `.otf` não são versionados: a task `satoshiFonts` baixa o zip oficial da Fontshare, confere o **SHA-256 fixado**
 e extrai Regular/Medium/Bold para `app/build/generated/fontRes/font/`. Se a Fontshare publicar nova versão, o build falha
 de propósito: revise a licença nova e atualize o hash em `app/build.gradle.kts`.
+O texto do `tv_banner.xml` são **contornos** (paths) da Satoshi Bold/Medium gerados offline com fontTools: uso como arte/logotipo, permitido pela ITF FFL; nenhum arquivo de fonte é versionado.
 
 ## Camadas (clean architecture enxuta)
 ```
