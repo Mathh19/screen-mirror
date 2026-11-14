@@ -39,6 +39,9 @@ class AboutCardPanelTest {
         assertEquals("44,1 kHz · mono", audioText(CardAudio(44_100, 1, 16, supported = false)))
         assertEquals(stereo, cardAudio(null, playing = true)) // system input (e.g. UAC2) is still 48 kHz stereo
         assertNull(cardAudio(null, playing = false))
+        val announced = CardAudio(44_100, 1, 16, supported = false)
+        assertEquals(announced.copy(supported = true), cardAudio(announced, playing = true)) // BUG-02: playing = supported
+        assertEquals(announced, cardAudio(announced, playing = false))
     }
 
     @Test fun `report has app, device, card and lists, nothing else`() {

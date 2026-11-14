@@ -114,9 +114,15 @@ private fun moreModes(n: Int) = "e mais $n"
 
 private fun unsupported(supported: Boolean) = if (supported) null else "não suportado"
 
-/** Descriptor audio if any; else, if the system input is playing, it is 48 kHz stereo 16-bit (ADR-002). */
-internal fun cardAudio(fromDescriptors: CardAudio?, playing: Boolean): CardAudio? =
-    fromDescriptors ?: if (playing) CardAudio(48_000, 2, 16, supported = true) else null
+/**
+ * Descriptor audio if any; else, if the system input is playing, it is 48 kHz stereo 16-bit (ADR-002).
+ * Sound that is playing is supported whatever the descriptors say (BUG-02: the system input plays it).
+ */
+internal fun cardAudio(fromDescriptors: CardAudio?, playing: Boolean): CardAudio? = when {
+    !playing -> fromDescriptors
+    fromDescriptors != null -> fromDescriptors.copy(supported = true)
+    else -> CardAudio(48_000, 2, 16, supported = true)
+}
 
 /** "48 kHz · estéreo", "44,1 kHz · mono". */
 internal fun audioText(a: CardAudio): String {
