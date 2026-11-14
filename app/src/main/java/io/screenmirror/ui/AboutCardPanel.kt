@@ -24,6 +24,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import io.screenmirror.R
@@ -50,9 +51,10 @@ internal fun AboutCardPanel(card: CardInfo, modes: List<VideoMode>, audioPlaying
         val copy = remember { FocusRequester() }
         LaunchedEffect(Unit) { copy.requestFocus() }
 
-        Text(cardName(card), style = Type.Item)
-        Text(cardIds(card), style = Type.Technical)
-        Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(vertical = Tokens.Sm)) {
+        // Name and ids scroll with the lists, so a 360dp-tall landscape screen still shows more than a sliver.
+        Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(bottom = Tokens.Sm)) {
+            Text(cardName(card), style = Type.Item)
+            Text(cardIds(card), style = Type.Technical, modifier = Modifier.padding(bottom = Tokens.Sm))
             SectionLabel("Vídeo")
             if (lines.isEmpty()) FocusableItem { Text(NO_MODES, style = Type.Body) }
             shown.forEach { FocusableItem { InfoRow(it.text, it.suffix, it.format) } }
@@ -63,17 +65,28 @@ internal fun AboutCardPanel(card: CardInfo, modes: List<VideoMode>, audioPlaying
                 else InfoRow(audioText(audio), unsupported(audio.supported), audioTech(audio))
             }
         }
-        PrimaryButton(
-            if (copied) "Copiado" else "Copiar relatório",
-            Modifier.fillMaxWidth().padding(top = Tokens.Sm).focusRequester(copy),
-            icon = if (copied) Icons.Filled.Check else null,
-        ) {
-            val device = "${Build.MANUFACTURER} ${Build.MODEL} · Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})"
-            val report = cardReport(card, modes, audio, app, device)
-            context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Sobre a placa", report))
-            copied = true
+        val copyButton = @Composable { modifier: Modifier ->
+            PrimaryButton(
+                if (copied) "Copiado" else "Copiar relatório",
+                modifier.padding(top = Tokens.Sm).focusRequester(copy),
+                icon = if (copied) Icons.Filled.Check else null,
+            ) {
+                val device = "${Build.MANUFACTURER} ${Build.MODEL} · Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})"
+                val report = cardReport(card, modes, audio, app, device)
+                context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Sobre a placa", report))
+                copied = true
+            }
         }
-        Box(Modifier.align(Alignment.End)) { TextAction("Fechar", Tokens.VioletText, onClose) }
+        // ≥ 480dp (landscape phones): one action row, so the lists keep the height.
+        if (LocalConfiguration.current.screenWidthDp >= Tokens.NarrowControlsBreakpoint.value) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Tokens.Sm)) {
+                copyButton(Modifier.weight(1f))
+                Box(Modifier.padding(top = Tokens.Sm)) { TextAction("Fechar", Tokens.VioletText, onClose) }
+            }
+        } else {
+            copyButton(Modifier.fillMaxWidth())
+            Box(Modifier.align(Alignment.End)) { TextAction("Fechar", Tokens.VioletText, onClose) }
+        }
     }
 
 /** Body text + optional caption suffix on the left, technical name in mono on the right. */
