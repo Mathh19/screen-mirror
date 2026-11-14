@@ -33,6 +33,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -75,6 +76,7 @@ import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.Dp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -136,7 +138,10 @@ private fun pressScale(interaction: MutableInteractionSource): Pair<Boolean, Flo
     return pressed to scale
 }
 
-/** §4.7: 48dp chip, label (14 Bold) with an optional caption suffix under it ("sem compressão", "não suportado"). */
+/**
+ * §4.7: 48dp chip, label (14 Bold) with an optional caption suffix under it ("sem compressão", "não suportado").
+ * A radio option by default; [toggle] makes it an independent on/off chip (§12.1, `Role.Switch`, "ligado/desligado").
+ */
 @Composable
 fun OptionChip(
     text: String,
@@ -145,6 +150,8 @@ fun OptionChip(
     suffix: String? = null,
     enabled: Boolean = true,
     minWidth: Dp = Tokens.Touch,
+    toggle: Boolean = false,
+    description: String? = null,
     onClick: () -> Unit,
 ) {
     val interaction = remember { MutableInteractionSource() }
@@ -155,7 +162,14 @@ fun OptionChip(
             .then(focusRing(interaction, ChipShape))
             .clip(ChipShape)
             .then(selectionFill(selected, interaction))
-            .selectable(selected, enabled = enabled, role = Role.RadioButton, interactionSource = interaction, indication = null, onClick = onClick)
+            .then(
+                if (toggle) Modifier.toggleable(selected, interaction, indication = null, enabled = enabled, role = Role.Switch) { onClick() }
+                else Modifier.selectable(selected, enabled = enabled, role = Role.RadioButton, interactionSource = interaction, indication = null, onClick = onClick),
+            )
+            .semantics {
+                description?.let { contentDescription = it }
+                if (toggle) stateDescription = if (selected) "ligado" else "desligado"
+            }
             .padding(horizontal = Tokens.Md, vertical = Tokens.Xs),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,

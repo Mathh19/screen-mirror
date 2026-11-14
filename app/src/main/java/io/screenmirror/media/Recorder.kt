@@ -17,6 +17,7 @@ import android.os.StatFs
 import android.provider.MediaStore
 import android.view.Surface
 import io.screenmirror.domain.AUDIO_BITRATE
+import io.screenmirror.domain.Orientation
 import io.screenmirror.domain.videoBitrate
 import java.io.IOException
 import java.text.SimpleDateFormat
@@ -36,6 +37,8 @@ class Recorder private constructor(
     private val height: Int,
     fps: Int,
     withAudio: Boolean,
+    /** Fixed for the whole file: the UI locks rotate/mirror while recording (§12.1). */
+    private val orientation: Orientation,
 ) {
     private val muxer = MediaMuxer(pfd.fileDescriptor, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
     private val video = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_VIDEO_AVC)
@@ -81,7 +84,12 @@ class Recorder private constructor(
     fun drawFrame(frame: Bitmap) { synchronized(videoLock) {
         if (stopped) return
         val canvas = inputSurface.lockHardwareCanvas()
-        try { canvas.drawBitmap(frame, null, frameRect, paint) } finally { inputSurface.unlockCanvasAndPost(canvas) }
+        try {
+            canvas.scale(orientation.scaleX, orientation.scaleY, width / 2f, height / 2f) // I-01, same as the preview
+            canvas.drawBitmap(frame, null, frameRect, paint)
+        } finally {
+            inputSurface.unlockCanvasAndPost(canvas)
+        }
         drain(video, isVideo = true, endOfStream = false)
     } }
 
@@ -185,7 +193,7 @@ class Recorder private constructor(
         fun freeBytes(): Long = StatFs(Environment.getExternalStorageDirectory().path).availableBytes
 
         /** Throws IOException (storage) or IllegalStateException / MediaCodec errors (encoder can't do this size). */
-        fun start(context: Context, width: Int, height: Int, fps: Int, withAudio: Boolean): Recorder {
+        fun start(context: Context, width: Int, height: Int, fps: Int, withAudio: Boolean, orientation: Orientation): Recorder {
             val resolver = context.contentResolver
             val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
             val values = ContentValues().apply {
@@ -202,7 +210,7 @@ class Recorder private constructor(
                 resolver.delete(uri, null, null); throw e
             }
             return try {
-                Recorder(context, uri, pfd, width, height, fps, withAudio)
+                Recorder(context, uri, pfd, width, height, fps, withAudio, orientation)
             } catch (e: Exception) {
                 pfd.close(); resolver.delete(uri, null, null); throw e
             }

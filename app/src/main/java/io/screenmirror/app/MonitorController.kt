@@ -14,6 +14,7 @@ import android.util.Log
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import io.screenmirror.domain.Orientation
 import io.screenmirror.domain.ScaleMode
 import io.screenmirror.domain.Settings
 import io.screenmirror.domain.VideoFormat
@@ -55,6 +56,7 @@ data class UiState(
     val appliedFps: Int = 0,
     val measuredFps: Int = 0,
     val scale: ScaleMode = ScaleMode.FIT,
+    val orientation: Orientation = Orientation(),
     val audioOn: Boolean = true,
     val audio: AudioMonitor.Result? = null,
     /** USB input name, failure reason and live peak level (0..1; -1 = not measured yet) — shown in the audio section. */
@@ -126,6 +128,7 @@ class MonitorController(private val context: Context, background: Int, private v
 
     init {
         renderer.scale = settings.scale
+        renderer.orientation = settings.orientation
         audio.volume = settings.volume
         audio.onLevel = { level -> ui { it.copy(audioLevel = level) } }
         // B-06: runs on the audio thread; no restart here, AudioDeviceCallback/reconnect cover that.
@@ -137,7 +140,7 @@ class MonitorController(private val context: Context, background: Int, private v
                 ui { it.copy(audio = AudioMonitor.Result.FAILED, audioError = reason, audioLevel = 0f) }
             }
         }
-        state = UiState(scale = settings.scale, audioOn = settings.audioOn, volume = settings.volume)
+        state = UiState(scale = settings.scale, orientation = settings.orientation, audioOn = settings.audioOn, volume = settings.volume)
         audioManager.registerAudioDeviceCallback(audioDevices, main)
     }
 
@@ -206,6 +209,17 @@ class MonitorController(private val context: Context, background: Int, private v
         renderer.scale = scale
         ui { it.copy(scale = scale) }
         work { saveSettings(settings.copy(scale = scale)) }
+    }
+
+    /** I-01. Locked while recording: it changes the file (§12.1). */
+    fun setOrientation(orientation: Orientation) {
+        if (state.recording) return
+        work {
+            if (recorder != null) return@work // state.recording lags the worker (BUG-01)
+            renderer.orientation = orientation
+            ui { it.copy(orientation = orientation) }
+            saveSettings(settings.copy(orientation = orientation))
+        }
     }
 
     fun setAudioOn(on: Boolean) {
@@ -294,7 +308,7 @@ class MonitorController(private val context: Context, background: Int, private v
         }
         val withAudio = audio.isRunning // RN-06
         val rec = try {
-            Recorder.start(context, mode.width, mode.height, fps, withAudio)
+            Recorder.start(context, mode.width, mode.height, fps, withAudio, renderer.orientation)
         } catch (e: Exception) {
             Log.w(TAG, "recorder start failed", e)
             ui { it.withNotice(Notice.RECORDING_FAILED, e.message) }
@@ -352,12 +366,15 @@ class MonitorController(private val context: Context, background: Int, private v
         scale = runCatching { ScaleMode.valueOf(prefs.getString("scale", null)!!) }.getOrDefault(ScaleMode.FIT),
         audioOn = prefs.getBoolean("audio", true),
         volume = prefs.getFloat("volume", 1f),
+        orientation = Orientation(prefs.getBoolean("rotate180", false), prefs.getBoolean("mirrorH", false), prefs.getBoolean("mirrorV", false)),
     )
 
     private fun saveSettings(s: Settings) {
         settings = s
         prefs.edit().putInt("w", s.width).putInt("h", s.height).putInt("fps", s.fps)
-            .putString("scale", s.scale.name).putBoolean("audio", s.audioOn).putFloat("volume", s.volume).apply()
+            .putString("scale", s.scale.name).putBoolean("audio", s.audioOn).putFloat("volume", s.volume)
+            .putBoolean("rotate180", s.orientation.rotate180).putBoolean("mirrorH", s.orientation.mirrorH)
+            .putBoolean("mirrorV", s.orientation.mirrorV).apply()
     }
 
     /** BUG-02: callbacks may still fire after release() shut the worker down. */

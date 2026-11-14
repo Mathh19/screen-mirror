@@ -7,6 +7,7 @@ import android.graphics.RectF
 import android.os.SystemClock
 import android.util.Log
 import android.view.Surface
+import io.screenmirror.domain.Orientation
 import io.screenmirror.domain.ScaleMode
 import io.screenmirror.domain.VideoFormat
 import io.screenmirror.domain.VideoMode
@@ -23,6 +24,7 @@ class FrameRenderer(private val background: Int) {
     private val dst = RectF()
 
     @Volatile var scale = ScaleMode.FIT
+    @Volatile var orientation = Orientation()
 
     fun attach(surface: Surface, width: Int, height: Int) = synchronized(lock) {
         this.surface = surface; this.width = width; this.height = height
@@ -38,6 +40,8 @@ class FrameRenderer(private val background: Int) {
             canvas.drawColor(background)
             val b = scaleBounds(scale, frame.width, frame.height, width, height)
             dst.set(b.left, b.top, b.right, b.bottom)
+            val o = orientation
+            canvas.scale(o.scaleX, o.scaleY, dst.centerX(), dst.centerY()) // a fresh canvas each frame: no restore needed
             canvas.drawBitmap(frame, null, dst, paint)
         } finally {
             s.unlockCanvasAndPost(canvas)

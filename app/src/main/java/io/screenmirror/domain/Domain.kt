@@ -40,7 +40,15 @@ data class Settings(
     val scale: ScaleMode = ScaleMode.FIT,
     val audioOn: Boolean = true,
     val volume: Float = 1f,
+    val orientation: Orientation = Orientation(),
 )
+
+/** I-01: fixes the source itself (a camera mounted upside down), so it also goes into the recording. */
+data class Orientation(val rotate180: Boolean = false, val mirrorH: Boolean = false, val mirrorV: Boolean = false) {
+    /** Canvas scale factors around the image center: 180° = both mirrors at once, so equal flags cancel out. */
+    val scaleX get() = if (rotate180 != mirrorH) -1f else 1f
+    val scaleY get() = if (rotate180 != mirrorV) -1f else 1f
+}
 
 /** RN-03: saved mode if the device still offers it, else largest MJPEG (YUY2 only if no MJPEG) at its highest fps. */
 fun pickMode(modes: List<VideoMode>, saved: Settings): Pair<VideoMode, Int>? {

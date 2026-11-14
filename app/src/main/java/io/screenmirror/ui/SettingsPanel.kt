@@ -74,6 +74,7 @@ import io.screenmirror.R
 import io.screenmirror.app.MonitorController
 import io.screenmirror.app.UiState
 import io.screenmirror.domain.AUDIO_BITRATE
+import io.screenmirror.domain.Orientation
 import io.screenmirror.domain.Preset
 import io.screenmirror.domain.PresetMode
 import io.screenmirror.domain.ScaleMode
@@ -92,7 +93,7 @@ private val ChipShape = RoundedCornerShape(Tokens.RadiusChip)
 private val CardShape = RoundedCornerShape(Tokens.RadiusCard)
 
 /**
- * §4.10: Ajustes → [recording notice] → QUALIDADE → TAMANHO DA IMAGEM → SOM → GRAVAÇÕES → footer.
+ * §4.10: Ajustes → [recording notice] → QUALIDADE → TAMANHO DA IMAGEM (+ girar/espelhar) → SOM → GRAVAÇÕES → footer.
  * [sheet] = bottom sheet (< 600dp) with a handle; else the full-height side panel.
  */
 @Composable
@@ -136,7 +137,7 @@ internal fun SettingsPanel(
             }
             if (locked) {
                 Text(
-                    "Pare a gravação para alterar qualidade ou ligar e desligar o som.", style = Type.Body,
+                    "Pare a gravação para alterar qualidade, som ou girar a imagem.", style = Type.Body,
                     modifier = Modifier.fillMaxWidth().clip(CardShape).background(Tokens.WarningFill)
                         .border(Tokens.Stroke, Tokens.WarningBorder, CardShape).padding(Tokens.Md),
                 )
@@ -159,6 +160,8 @@ internal fun SettingsPanel(
                 }
             }
             Text(scaleDescription(s.scale), style = Type.Caption)
+            OrientationRow(s.orientation, enabled = !locked, onChange = c::setOrientation)
+            Text("Girar e espelhar também valem para a gravação.", style = Type.Caption)
 
             Section("Som")
             SoundRow(s.audioOn, enabled = !locked, onChange = c::setAudioOn)
@@ -344,6 +347,22 @@ private fun ScaleOption(mode: ScaleMode, selected: Boolean, modifier: Modifier, 
         Text(scaleLabel(mode), style = Type.Caption.copy(color = if (selected) Tokens.Text else Tokens.TextSecondary), maxLines = 1)
     }
 }
+
+/** §12.1: three independent on/off chips in equal columns; they change the recording, so recording locks them. */
+@Composable
+private fun OrientationRow(o: Orientation, enabled: Boolean, onChange: (Orientation) -> Unit) =
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Tokens.Sm)) {
+        val chip = Modifier.weight(1f)
+        OptionChip("Girar 180°", o.rotate180, chip, enabled = enabled, toggle = true, description = "Girar 180 graus") {
+            onChange(o.copy(rotate180 = !o.rotate180))
+        }
+        OptionChip("Espelhar ↔", o.mirrorH, chip, enabled = enabled, toggle = true, description = "Espelhar na horizontal") {
+            onChange(o.copy(mirrorH = !o.mirrorH))
+        }
+        OptionChip("Espelhar ↕", o.mirrorV, chip, enabled = enabled, toggle = true, description = "Espelhar na vertical") {
+            onChange(o.copy(mirrorV = !o.mirrorV))
+        }
+    }
 
 // ---- sound (§4.9, §7.4) --------------------------------------------------------------------------
 
