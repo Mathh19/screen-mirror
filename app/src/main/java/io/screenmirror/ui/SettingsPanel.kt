@@ -307,7 +307,7 @@ internal fun resolutionOptions(modes: List<VideoMode>): List<Pair<VideoMode, Str
     val usable = modes.filter { it.supported }
     return modes
         .filter { m -> m.supported || usable.none { it.label == m.label } }
-        .sortedWith(compareByDescending<VideoMode> { it.supported }.thenByDescending { it.width * it.height }.thenBy { it.format })
+        .sortedWith(compareByDescending<VideoMode> { it.supported }.thenByDescending { it.pixels }.thenBy { it.format })
         .distinctBy { Triple(it.label, it.supported, if (it.supported) it.format else null) }
         .map { m ->
             val bothFormats = m.supported && usable.any { it.label == m.label && it.format != m.format }

@@ -29,6 +29,11 @@ class DomainTest {
         assertEquals(p1080 to 60, pickMode(listOf(p1080), Settings(1920, 1080, 25)))
     }
 
+    @Test fun `RN-03 largest size survives u16 sides whose product overflows an Int`() {
+        val huge = mjpeg(65_535, 65_535, 30) // 65535² > Int.MAX_VALUE
+        assertEquals(huge to 30, pickMode(listOf(p1080, huge), Settings()))
+    }
+
     @Test fun `RN-03 returns null without any supported mode`() {
         assertNull(pickMode(listOf(nv12), Settings()))
     }

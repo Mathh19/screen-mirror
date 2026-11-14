@@ -31,6 +31,9 @@ data class VideoMode(
     fun intervalFor(fps: Int): Int = intervals.minBy { abs(fpsOf(it) - fps) }
 
     val label get() = "${width}×$height"
+
+    /** Long: two device-supplied u16 sides can overflow an Int (SEC-04). */
+    val pixels get() = width.toLong() * height
 }
 
 fun fpsOf(interval100ns: Int): Int = if (interval100ns <= 0) 0 else (10_000_000.0 / interval100ns).roundToInt()
@@ -98,7 +101,7 @@ fun pickMode(modes: List<VideoMode>, saved: Settings): Pair<VideoMode, Int>? {
     val usable = modes.filter { it.supported }.sortedBy { it.format }
     usable.firstOrNull { it.width == saved.width && it.height == saved.height && saved.fps in it.fpsOptions }
         ?.let { return it to saved.fps }
-    val best = usable.filter { it.format == VideoFormat.MJPEG }.ifEmpty { usable }.maxWithOrNull(compareBy<VideoMode> { it.width * it.height }.thenBy { it.fpsOptions.first() })
+    val best = usable.filter { it.format == VideoFormat.MJPEG }.ifEmpty { usable }.maxWithOrNull(compareBy<VideoMode> { it.pixels }.thenBy { it.fpsOptions.first() })
         ?: return null
     return best to best.fpsOptions.first()
 }
@@ -182,7 +185,7 @@ fun presets(modes: List<VideoMode>): List<PresetMode> {
     // MJPEG first (RN-02): minBy/maxBy/minWith keep the first extreme, so MJPEG wins every tie below.
     val options = modes.filter { it.supported }.sortedBy { it.format }.flatMap { m -> m.fpsOptions.map { m to it } }
     if (options.isEmpty()) return emptyList()
-    val pixels = { o: Pair<VideoMode, Int> -> o.first.width * o.first.height }
+    val pixels = { o: Pair<VideoMode, Int> -> o.first.pixels }
     val topFps = options.maxOf { it.second }
     val fastest = options.filter { it.second == topFps }
     val low = fastest.filter { it.first.height >= LOW_LATENCY_MIN_HEIGHT }.minByOrNull(pixels) ?: fastest.maxBy(pixels)

@@ -100,7 +100,7 @@ internal data class VideoLine(val text: String, val suffix: String?, val format:
 /** One line per format and resolution, supported first, largest first (§11 order). Callers show [MAX_VIDEO_LINES]. */
 internal fun videoLines(modes: List<VideoMode>): List<VideoLine> = modes
     .sortedWith(
-        compareByDescending<VideoMode> { it.supported }.thenByDescending { it.width * it.height }
+        compareByDescending<VideoMode> { it.supported }.thenByDescending { it.pixels }
             .thenBy { it.format }.thenBy { it.formatName },
     )
     .distinctBy { it.label to it.formatName }
