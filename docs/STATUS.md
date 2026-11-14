@@ -3,7 +3,7 @@
 > Ponto de retomada. Mantido pelo PO via `/handoff`. Leia isto primeiro; não releia o histórico do git.
 
 ## Última sessão
-- Data: 2026-11-14 (ciclo 6) · Branch: `feat/v0.3` · Último commit: ver `git log -1 --oneline`
+- Data: 2026-11-14 (ciclo 6, fechado) · Branch: `feat/v0.3` · Último commit: ver `git log -1 --oneline`
 - **Ambiente local completo** (2026-11-12): JDK 17, Android SDK 35 + NDK 27.2 em `D:\DevTools`, Rust + cargo-ndk (README › Compilando).
 - **Releases:** tag `v*` → APK release assinado em GitHub Releases (docs/RELEASE.md). Chave em `D:\DevTools\keys`.
   **v0.1.1 publicada** (2026-11-12): CI e Release verdes, assinatura e checksum conferidos. A tag `v0.1.0` ficou órfã (sem release; falhou pela fonte).
@@ -40,13 +40,17 @@
   - DS-2: predefinições (domain `presets`), painel novo, estado vazio com linha de encaixe, onboarding de 2 telas, licenças.
   - Revisão: corrigidos QA BUG-01..05 (troca de modo durante o início da gravação, avisos), SEC-03/04 (texto da placa sanitizado e limitado) e design (layout com área estreita, rodapé, foco no "Salvando").
 
+- Ciclo 6 (v0.3.0): I-00 ícone v2 + banner TV, I-01 girar/espelhar (também na gravação), I-02 zoom, I-04 guias, I-07 travar toque,
+  I-12 atraso do som (só na reprodução), I-20 "Sobre a placa" com relatório copiável (resolveu B-21). Spec de UI em DESIGN_SYSTEM §12.
+  Revisão: corrigidos QA BUG-01..03 (zoom ao girar a tela, áudio "não suportado", pinça na animação), SEC-13 (U+2028 no nome), overflow de pixels, layout em 360dp e no diálogo deitado.
+
 ## Em andamento
-- Ciclo 6 (`feat/v0.3`): v0.3 do ROADMAP. I-00 ícone v2 (dev em worktree, só `res/`) em paralelo com a spec de UI do design para I-01/02/04/07/12/20. Depois, dev A (render: I-01, I-02, I-04, I-07) e dev B (I-12, I-20).
+- Nada pela metade.
 
 ## Próximo passo
-1. **Usuário:** instalar a v0.2.0 no celular (docs/TESTE_NO_CELULAR.md) e mandar o retorno. As correções de campo têm prioridade sobre o ciclo 6.
-2. **Ciclo 6 = v0.3** de [ROADMAP.md](ROADMAP.md): I-00 ícone v2 (ICON_REDESIGN.md) + I-01, I-02, I-04, I-07, I-12, I-20.
-   Ordem sugerida: I-00 (só recursos), I-20 (base de suporte), I-01/I-02/I-04 (render), I-07, I-12 (áudio).
+1. **Usuário:** instalar a v0.3.0 e rodar T-20..T-26 (docs/QA.md) + roteiro rápido. Correções de campo têm prioridade.
+2. **Ciclo 7 = v0.4** de [ROADMAP.md](ROADMAP.md): I-15 replay instantâneo, I-09 janela flutuante, I-14 silenciar, I-08 gestos.
+   Ordem sugerida: I-14 e I-08 (P, aquecimento), I-09 (PiP), I-15 (M; medir memória, bateria e calor antes de fechar o teto do buffer).
 
 ## Backlog (prioridade)
 Recursos novos para o usuário ficam em [ROADMAP.md](ROADMAP.md) (I-xx). Aqui só o débito técnico e validação.
@@ -65,7 +69,7 @@ Recursos novos para o usuário ficam em [ROADMAP.md](ROADMAP.md) (I-xx). Aqui s�
 | B-17 | Ciclo de upgrade de versões maiores (AGP 9, Gradle 9, Kotlin 2.4, Compose BOM 2026, jni 0.22, actions v5+): uma por vez, com build + teste em aparelho | dev |
 
 ## Bugs abertos
-- Nenhum bloqueante ou alto conhecido. Pendentes de aparelho: T-01..T-19 + layout v0.2 (celular deitado com painel, TV/D-pad, onboarding com placa já conectada, estimativa de tempo vs. arquivo real).
+- Nenhum bloqueante ou alto conhecido. Pendentes de aparelho: T-01..T-26 + layout v0.2 (celular deitado com painel, TV/D-pad, onboarding com placa já conectada, estimativa de tempo vs. arquivo real).
 
 ## Vulnerabilidades abertas
 - Nenhuma. SEC-01 e SEC-02 corrigidas.
