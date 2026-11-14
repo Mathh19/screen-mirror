@@ -96,6 +96,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.viewinterop.AndroidView
 import io.screenmirror.app.Connection
@@ -336,7 +337,7 @@ fun MonitorScreen(c: MonitorController) {
                     }
                 },
             )
-            AnimatedVisibility(unlockHint, Modifier.align(Alignment.Center), enter = enter, exit = exit) {
+            AnimatedVisibility(unlockHint, Modifier.align(Alignment.Center).padding(horizontal = margin), enter = enter, exit = exit) {
                 UnlockHint(onTouch = { unlockHintAt = SystemClock.elapsedRealtime() }, onUnlock = unlock)
             }
         }
@@ -402,9 +403,9 @@ private fun GuidesOverlay(guides: Guides, image: Bounds, zoom: Zoom) = Canvas(Mo
 
 /** §12.4: "hold the lock for 2 s" card shown on any touch while locked. */
 @Composable
-private fun UnlockHint(onTouch: () -> Unit, onUnlock: () -> Unit) = GlassCard {
+private fun UnlockHint(onTouch: () -> Unit, onUnlock: () -> Unit) = GlassCard(Modifier.widthIn(max = Tokens.NoticeMaxWidth)) {
     HoldToUnlock(Modifier.align(Alignment.CenterHorizontally), onTouch, onUnlock)
-    Text("Toque e segure 2 s para destravar", style = Type.Body)
+    Text("Toque e segure 2 s para destravar", style = Type.Body, textAlign = TextAlign.Center, modifier = Modifier.align(Alignment.CenterHorizontally))
 }
 
 /**
