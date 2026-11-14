@@ -426,7 +426,7 @@ UI de I-01, I-02, I-04, I-07, I-12 e I-20 ([ROADMAP](ROADMAP.md)). Só reaprovei
 | Item | Especificação |
 |---|---|
 | Gestos | Pinça: de 1× a `ZoomMax` (4×). Arrastar com 1 dedo só quando > 1×, sem passar das bordas da imagem. **Toque duplo** volta a 1× (animação `ZoomResetMs`). Com 1×, o toque duplo não faz nada (fica reservado para a I-08). |
-| Indicador | `Pill` (§4.1, 40dp) com o valor `2,0×` (Chip, tabular), no **canto superior direito**, alinhado ao pill de status (mesma margem de §3.3). Aparece durante a pinça e some `ZoomHintMs` depois. Com os controles visíveis e zoom > 1×, ele fica na tela e vira botão (alvo de 48dp): o toque volta a 1×. |
+| Indicador | `Pill` (§4.1, 40dp) com o valor `2,0×` (Chip, tabular), no **canto superior direito**, alinhado ao pill de status (mesma margem de §3.3). Aparece durante a pinça e some `ZoomHintMs` depois. Com os controles visíveis e zoom > 1×, ele fica na tela e vira botão (alvo de 48dp): o toque volta a 1×. **Em `narrow`** (< `NarrowControlsBreakpoint` ao lado do painel) ele desce para a linha de baixo do pill (TopEnd, topo = `pillTop + PillHeight + Sm`) e, enquanto estiver visível, a coluna de avisos desce para baixo dele; o pill de status guarda `Touch + Sm` de folga dos dois lados para nunca encostar no cadeado (§12.4). |
 | Toque simples | Continua mostrando e ocultando os controles. Para distinguir do toque duplo, ele espera ~300 ms (aceitável). |
 | Bloqueios | Sem zoom com o painel ou a folha aberta, com o toque travado (§12.4) ou na TV. O zoom volta a 1× ao trocar o modo, o tamanho da imagem ou ao reconectar. Não é lembrado. A gravação sai sem zoom. |
 | contentDescription | Indicador: “Zoom 2,0×. Toque para voltar ao tamanho normal”. |

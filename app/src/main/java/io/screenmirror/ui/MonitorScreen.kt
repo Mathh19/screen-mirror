@@ -238,12 +238,25 @@ fun MonitorScreen(c: MonitorController) {
         val narrow = maxWidth - panelWidth < Tokens.NarrowControlsBreakpoint
         Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(start = margin, end = margin, bottom = margin)) {
             val clearPanel = Modifier.padding(end = shift)
+            val zoomButton = controls && zoomed && !locked
+            val zoomShown = (zoomHint && !locked) || zoomButton
+            // §12.2 narrow: the zoom pill drops to its own row under the status pill, so notices step down below it
+            // (controls hidden = no status pill, so the step also covers the pill's row).
+            val belowZoom = when {
+                !narrow || !zoomShown -> 0.dp
+                controls -> Tokens.PillHeight
+                else -> Tokens.PillHeight * 2 + Tokens.Sm
+            }
+            val noticeStep by animateDpAsState(belowZoom, tween(Tokens.ShiftMs), label = "noticeStep")
+            // Narrow: the centered pill keeps a lock-sized gap on both sides so it never reaches the lock.
+            val clearLock = if (narrow && !tv) Modifier.padding(horizontal = Tokens.Touch + Tokens.Sm) else Modifier
             Column(
                 Modifier.align(Alignment.TopCenter).then(clearPanel).padding(top = pillTop),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(Tokens.Sm),
             ) {
-                AnimatedVisibility(controls, enter = enter, exit = exit) { StatusPill(s, narrow) }
+                AnimatedVisibility(controls, clearLock, enter = enter, exit = exit) { StatusPill(s, narrow) }
+                if (noticeStep > 0.dp && s.notices.isNotEmpty()) Spacer(Modifier.height(noticeStep))
                 // §4.2: notices stay visible with the controls hidden.
                 s.notices.forEach { item ->
                     key(item.id) {
@@ -252,10 +265,11 @@ fun MonitorScreen(c: MonitorController) {
                     }
                 }
             }
-            // §12.2: 48dp targets centered on the pill's 40dp row.
-            val besidePill = Modifier.padding(top = pillTop - (Tokens.Touch - Tokens.PillHeight) / 2)
-            val zoomButton = controls && zoomed && !locked
-            AnimatedVisibility((zoomHint && !locked) || zoomButton, Modifier.align(Alignment.TopEnd).then(clearPanel).then(besidePill), enter = enter, exit = exit) {
+            // §12.2: 48dp targets centered on the pill's 40dp row (narrow: the zoom pill on the row below it).
+            val touchInset = (Tokens.Touch - Tokens.PillHeight) / 2
+            val besidePill = Modifier.padding(top = pillTop - touchInset)
+            val zoomRow = if (narrow) Modifier.padding(top = pillTop + Tokens.PillHeight + Tokens.Sm - touchInset) else besidePill
+            AnimatedVisibility(zoomShown, Modifier.align(Alignment.TopEnd).then(clearPanel).then(zoomRow), enter = enter, exit = exit) {
                 ZoomIndicator(zoom.scale, onReset = if (zoomButton) resetZoom else null)
             }
             // §12.4: touch formats only. Keys can bring the controls back while locked; OK here then unlocks at once.
