@@ -31,6 +31,13 @@
 | T-14 | Girar a tela durante exibição | Stream não reinicia | ADR-004 |
 | T-15 | Navegar só com D-pad (TV) | Tudo alcançável com foco visível | CA-05 |
 | T-16 | Pouco espaço livre | Gravação não inicia, aviso | RN-08 |
+| T-20 | Girar 180° / espelhar ↔ / ↕ e gravar, em MJPEG e em sem compressão (YUY2) | Tela e arquivo com a mesma orientação nos dois formatos; chips travados gravando | I-01 |
+| T-21 | Zoom 3× arrastado até a borda, depois girar a tela; pinçar durante a volta a 1× (toque duplo) | Imagem volta para dentro das bordas sem faixa preta; a pinça assume na hora | I-02 |
+| T-22 | Zoom em celular retrato com aviso na tela | Pílula de zoom abaixo do status, avisos descem; nada encosta no cadeado | I-02 |
+| T-23 | Cada guia (Terços, Grade, Área segura) com zoom e gravando | Linhas acompanham a imagem; arquivo sem guias | I-04 |
+| T-24 | Travar toque; tocar/arrastar; segurar o cadeado 2 s; repetir com TalkBack (toque duplo no cadeado) | Toque não chega aos controles; destrava só segurando ou pela ação do TalkBack; teclas/Voltar seguem | I-07 |
+| T-25 | Atraso do som 0 → 300 ms com fala na tela; mudar o atraso gravando | Som acompanha a boca; arquivo gravado sem atraso | I-12 |
+| T-26 | Sobre a placa: conferir modos/áudio; Copiar relatório e colar; paisagem 800×360 | Lista igual aos descritores; som tocando = suportado; relatório sem caracteres estranhos; lista rola com nome/VID | I-20 |
 
 ## Matriz de dispositivos mínima
 Celular Android 10 baixo custo · celular Android 14+ topo · tablet ≥10" · TV box Android TV.
