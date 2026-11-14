@@ -402,6 +402,9 @@ Ajustes · Fechar ajustes · Gravar · Parar gravação · Abrir última gravaç
 - **Estado vazio:** a 4ª peça diz "Este tablet" quando a menor largura da tela é ≥ 600dp.
 - **Licenças:** o scrim de 70% é o *dim* da janela do diálogo; tocar na margem de 24dp em volta do cartão não fecha.
 - **Onboarding:** sem indicador de página; em telas ≥ 600dp, texto à esquerda e lista/botão à direita.
+- **Toque travado (§12.4):** o aviso usa o ponto `mint`, porque §4.2 não tem cor “informativa”. O anel volta a zero com `ChipMs` (120ms), sem token próprio. No TalkBack, o toque duplo na dica destrava direto: é uma ação de acessibilidade, que a palma apoiada não dispara. O estado não é lembrado; o app sempre abre destravado (decisão do PO).
+- **Zoom (§12.2):** o indicador só diz “Toque para voltar ao tamanho normal” quando é botão; durante a pinça, diz só “Zoom 2,0×”. Na volta a 1× (200ms), o deslocamento encolhe em linha reta junto com o zoom.
+- **Girar/espelhar (§12.1):** a gravação usa a orientação do momento em que começou; como os chips ficam bloqueados durante a gravação, tela e arquivo nunca divergem.
 
 ---
 
