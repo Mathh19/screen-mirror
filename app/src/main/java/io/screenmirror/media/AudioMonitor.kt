@@ -178,12 +178,12 @@ class AudioMonitor(private val context: Context) {
         private const val CHUNK_BYTES = SAMPLE_RATE / 50 * CHANNELS * 2
         const val MAX_NAME_CHARS = 40
         private const val MAX_ERROR_CHARS = 200
-        private val CONTROL = Regex("""\p{Cc}+""")
+        private val CONTROL = Regex("""[\p{Cc}\p{Zl}\p{Zp}]+""") // SEC-13: U+2028/2029 break lines too
         private val FORMAT = Regex("""\p{Cf}""")
 
         /**
-         * Device-supplied text made safe to show (SEC-03/04): control chars become a space, format chars (bidi
-         * overrides, zero-width) are dropped, and anything over [max] chars is cut with "…".
+         * Device-supplied text made safe to show (SEC-03/04): control chars and line/paragraph separators become a space, format chars
+         * (bidi overrides, zero-width) are dropped, and anything over [max] chars is cut with "…".
          */
         fun deviceText(raw: String, max: Int): String {
             val clean = raw.replace(CONTROL, " ").replace(FORMAT, "").trim()
