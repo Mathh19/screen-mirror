@@ -9,6 +9,8 @@ import android.view.SurfaceHolder
 import android.view.SurfaceView
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.animateDpAsState
@@ -27,6 +29,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -53,6 +57,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -69,16 +74,21 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -161,6 +171,13 @@ fun MonitorScreen(c: MonitorController) {
     val togglePanel = { panel = !panel; touch() }
     val closePanel = { panel = false; restoreFocus = true }
     val openLast = { s.lastRecording?.let { openVideo(context, it) }; Unit }
+    // I-07: never remembered, the app always opens unlocked (PO). Touch only: keys, Back and the D-pad keep working.
+    var locked by remember { mutableStateOf(false) }
+    var unlockHintAt by remember { mutableLongStateOf(0L) }
+    var unlockHint by remember { mutableStateOf(false) }
+    LaunchedEffect(unlockHintAt) { if (unlockHintAt > 0) { unlockHint = true; delay(Tokens.UnlockHintMs); unlockHint = false } }
+    val lock = { locked = true; overlay = false; panel = false; c.showNotice(Notice.TOUCH_LOCKED) }
+    val unlock = { locked = false; unlockHintAt = 0L; unlockHint = false; overlay = true; touch() }
     val presets = remember(s.modes) { presets(s.modes) }
     val preset = presets.firstOrNull { it.mode == s.mode && it.fps == s.fps }
 
@@ -181,7 +198,7 @@ fun MonitorScreen(c: MonitorController) {
         // Same rectangle the renderer draws the 1× image in (the SurfaceView fills this box).
         val (viewW, viewH) = constraints.maxWidth to constraints.maxHeight
         val image = s.mode?.takeIf { streaming }?.let { scaleBounds(s.scale, it.width, it.height, viewW, viewH) }
-        val zoomable = image != null && !tv && !panel
+        val zoomable = image != null && !tv && !panel && !locked
         val zoomed = zoom.scale > 1f
         VideoSurface(c.renderer)
         // Tap = controls (§12.2: waits for a possible double tap only while zoomed); pinch/drag = zoom. The transform
@@ -231,9 +248,15 @@ fun MonitorScreen(c: MonitorController) {
             }
             // §12.2: 48dp targets centered on the pill's 40dp row.
             val besidePill = Modifier.padding(top = pillTop - (Tokens.Touch - Tokens.PillHeight) / 2)
-            val zoomButton = controls && zoomed
-            AnimatedVisibility(zoomHint || zoomButton, Modifier.align(Alignment.TopEnd).then(clearPanel).then(besidePill), enter = enter, exit = exit) {
+            val zoomButton = controls && zoomed && !locked
+            AnimatedVisibility((zoomHint && !locked) || zoomButton, Modifier.align(Alignment.TopEnd).then(clearPanel).then(besidePill), enter = enter, exit = exit) {
                 ZoomIndicator(zoom.scale, onReset = if (zoomButton) resetZoom else null)
+            }
+            // §12.4: touch formats only. Keys can bring the controls back while locked; OK here then unlocks at once.
+            if (!tv) AnimatedVisibility(controls, Modifier.align(Alignment.TopStart).then(besidePill), enter = enter, exit = exit) {
+                RoundButton(if (locked) "Destravar toque" else "Travar toque", onClick = if (locked) unlock else lock, size = Tokens.Touch) {
+                    Icon(if (locked) Icons.Filled.Lock else AppIcons.LockOpen, contentDescription = null, tint = Tokens.Text, modifier = Modifier.size(Tokens.IconSmall))
+                }
             }
             val bottom = when {
                 compact -> Alignment.BottomCenter
@@ -278,9 +301,27 @@ fun MonitorScreen(c: MonitorController) {
                 SettingsPanel(s, c, presets, sheet = false, noTaps.width(Tokens.SidePanelWidth).fillMaxHeight(), openLast, closePanel)
             }
         }
+
+        // §12.4: locked = one transparent layer over everything that eats every touch and only shows the unlock hint.
+        if (locked) {
+            Box(
+                Modifier.fillMaxSize().pointerInput(Unit) {
+                    awaitEachGesture {
+                        awaitFirstDown(requireUnconsumed = false).consume()
+                        unlockHintAt = SystemClock.elapsedRealtime()
+                        do {
+                            val event = awaitPointerEvent()
+                            event.changes.forEach { it.consume() }
+                        } while (event.changes.any { it.pressed })
+                    }
+                },
+            )
+            AnimatedVisibility(unlockHint, Modifier.align(Alignment.Center), enter = enter, exit = exit) {
+                UnlockHint(onTouch = { unlockHintAt = SystemClock.elapsedRealtime() }, onUnlock = unlock)
+            }
+        }
     }
 }
-
 /** §4.5: hands the saved file to the gallery/player. Our own MediaStore Uri, read grant only. */
 private fun openVideo(context: Context, uri: Uri) {
     val intent = Intent(Intent.ACTION_VIEW).setDataAndType(uri, "video/mp4").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
@@ -338,6 +379,59 @@ private fun GuidesOverlay(guides: Guides, image: Bounds, zoom: Zoom) = Canvas(Mo
         }
     }
 }
+
+/** §12.4: "hold the lock for 2 s" card shown on any touch while locked. */
+@Composable
+private fun UnlockHint(onTouch: () -> Unit, onUnlock: () -> Unit) = GlassCard {
+    HoldToUnlock(Modifier.align(Alignment.CenterHorizontally), onTouch, onUnlock)
+    Text("Toque e segure 2 s para destravar", style = Type.Body)
+}
+
+/**
+ * §12.4: only a NEW touch that starts on the lock counts, so a resting palm can't unlock. A gradient ring fills in
+ * [Tokens.UnlockHoldMs]; letting go early rewinds it. TalkBack's double tap (an action, not a touch) unlocks directly.
+ */
+@Composable
+private fun HoldToUnlock(modifier: Modifier, onTouch: () -> Unit, onUnlock: () -> Unit) {
+    val progress = remember { Animatable(0f) }
+    val scope = rememberCoroutineScope()
+    val haptics = LocalHapticFeedback.current
+    val ring = Modifier.drawWithContent {
+        drawContent()
+        val stroke = Tokens.RingStroke.toPx()
+        drawArc(
+            Tokens.GradientSignal, startAngle = RING_START, sweepAngle = FULL_TURN * progress.value, useCenter = false,
+            topLeft = Offset(stroke / 2, stroke / 2), size = Size(size.width - stroke, size.height - stroke), style = Stroke(stroke, cap = StrokeCap.Round),
+        )
+    }
+    // Initial pass + consume: RoundButton's own click never sees a finger, so a plain tap does nothing.
+    val hold = Modifier.pointerInput(Unit) {
+        awaitEachGesture {
+            awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial).consume()
+            onTouch()
+            val filling = scope.launch {
+                val left = ((1f - progress.value) * Tokens.UnlockHoldMs).toInt()
+                progress.animateTo(1f, tween(left, easing = LinearEasing))
+                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                onUnlock()
+            }
+            do {
+                val event = awaitPointerEvent(PointerEventPass.Initial)
+                event.changes.forEach { it.consume() }
+            } while (event.changes.any { it.pressed })
+            if (filling.isActive) {
+                filling.cancel()
+                scope.launch { progress.animateTo(0f, tween(Tokens.ChipMs)) }
+            }
+        }
+    }
+    RoundButton("Destravar toque: toque e segure", onClick = onUnlock, modifier = modifier.then(ring).then(hold)) {
+        Icon(Icons.Filled.Lock, contentDescription = null, tint = Tokens.Text)
+    }
+}
+
+private const val RING_START = -90f // 12 o'clock
+private const val FULL_TURN = 360f
 
 // ---- overlay controls (§4.1–4.5, §5) ---------------------------------------------------------
 
@@ -567,6 +661,7 @@ private fun noticeContent(notice: Notice): Pair<String, Color> = when (notice) {
     Notice.MODE_FAILED -> "A placa recusou essa resolução. Voltamos para a anterior." to Tokens.Yellow
     Notice.PERMISSION_DENIED -> "Permissão negada. Desconecte e conecte a placa para tentar de novo." to Tokens.Yellow
     Notice.FPS_ADJUSTED -> "A placa não aceitou essa taxa de quadros" to Tokens.Yellow
+    Notice.TOUCH_LOCKED -> "Toque travado. Toque e segure o cadeado por 2 s para destravar." to Tokens.Mint
 }
 
 /** Errors wait for ✕; the rest leave after 4 s. [onOpen] adds the "Abrir" action (saved recording). */

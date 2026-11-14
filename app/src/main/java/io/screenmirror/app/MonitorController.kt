@@ -36,13 +36,13 @@ import java.util.concurrent.RejectedExecutionException
 
 enum class Connection { NO_DEVICE, WAITING_PERMISSION, CONNECTING, STREAMING }
 
-enum class Notice { RECORDING_SAVED, RECORDING_FAILED, LOW_STORAGE, SIGNAL_LOST, NO_SUPPORTED_FORMAT, OPEN_FAILED, MODE_FAILED, PERMISSION_DENIED, FPS_ADJUSTED;
+enum class Notice { RECORDING_SAVED, RECORDING_FAILED, LOW_STORAGE, SIGNAL_LOST, NO_SUPPORTED_FORMAT, OPEN_FAILED, MODE_FAILED, PERMISSION_DENIED, FPS_ADJUSTED, TOUCH_LOCKED;
 
     /** §7.5: errors stay on screen until dismissed; the rest auto-hide. */
     val isError get() = this == RECORDING_FAILED || this == OPEN_FAILED
 
     /** About the previous connection attempt; a new connect() clears these but keeps recording outcomes (BUG-04). */
-    val isConnection get() = this != RECORDING_SAVED && this != RECORDING_FAILED && this != LOW_STORAGE
+    val isConnection get() = this != RECORDING_SAVED && this != RECORDING_FAILED && this != LOW_STORAGE && this != TOUCH_LOCKED
 }
 
 /** One notice on screen; [detail] is the technical line, shown in mono so field failures can be reported without adb. */
@@ -252,6 +252,9 @@ class MonitorController(private val context: Context, background: Int, private v
     fun toggleRecording() = work {
         if (recorder != null) stopRecording() else startRecording()
     }
+
+    /** UI-only notices (I-07 touch lock) share the same stack as the device ones. */
+    fun showNotice(notice: Notice) = ui { it.withNotice(notice) }
 
     fun dismissNotice(id: Long) = ui { s -> s.copy(notices = s.notices.filter { it.id != id }) }
 
