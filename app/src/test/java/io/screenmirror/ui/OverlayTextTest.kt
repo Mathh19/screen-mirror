@@ -1,5 +1,6 @@
 package io.screenmirror.ui
 
+import io.screenmirror.domain.Guides
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -20,6 +21,12 @@ class OverlayTextTest {
     @Test fun `zoom value uses a decimal comma`() {
         assertEquals("2,0×", zoomText(2f))
         assertEquals("1,5×", zoomText(1.53f))
+    }
+
+    @Test fun `guide lines split the image in thirds or a 4x4 grid`() {
+        assertEquals(listOf(1 / 3f, 2 / 3f), guideLines(Guides.THIRDS))
+        assertEquals(listOf(0.25f, 0.5f, 0.75f), guideLines(Guides.GRID))
+        assertEquals(emptyList<Float>(), guideLines(Guides.SAFE_AREA))
     }
 
     @Test fun `sound meter steps`() {

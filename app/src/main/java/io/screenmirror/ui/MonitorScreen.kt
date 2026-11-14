@@ -22,6 +22,7 @@ import io.screenmirror.domain.PresetMode
 import io.screenmirror.domain.presets
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -70,7 +71,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.pointer.pointerInput
@@ -88,6 +93,8 @@ import io.screenmirror.app.MonitorController
 import io.screenmirror.app.Notice
 import io.screenmirror.app.NoticeItem
 import io.screenmirror.app.UiState
+import io.screenmirror.domain.Bounds
+import io.screenmirror.domain.Guides
 import io.screenmirror.domain.SignalHealth
 import io.screenmirror.domain.VideoFormat
 import io.screenmirror.domain.Zoom
@@ -193,6 +200,7 @@ fun MonitorScreen(c: MonitorController) {
                     }
                 },
         )
+        if (image != null && s.guides != Guides.NONE) GuidesOverlay(s.guides, image, zoom)
         if (!streaming) EmptyState(s.connection, margin)
 
         // §3.1: phone footer sits on a 60 % → 0 black scrim.
@@ -293,6 +301,43 @@ private fun VideoSurface(renderer: FrameRenderer) = AndroidView(
         }
     },
 )
+
+/** §12.3: inner line positions as fractions of the image, the same on both axes (safe area draws rectangles instead). */
+internal fun guideLines(g: Guides): List<Float> {
+    val n = when (g) {
+        Guides.THIRDS -> 3
+        Guides.GRID -> Tokens.GridDivisions
+        Guides.NONE, Guides.SAFE_AREA -> return emptyList()
+    }
+    return (1 until n).map { it.toFloat() / n }
+}
+
+/** §12.3: on the zoomed image rectangle, 3dp dark halo under a 1dp light line so it reads on any video. Decorative only. */
+@Composable
+private fun GuidesOverlay(guides: Guides, image: Bounds, zoom: Zoom) = Canvas(Modifier.fillMaxSize()) {
+    val (cx, cy) = size.width / 2 to size.height / 2
+    val left = zoom.x(image.left, cx)
+    val right = zoom.x(image.right, cx)
+    val top = zoom.y(image.top, cy)
+    val bottom = zoom.y(image.bottom, cy)
+    val widths = listOf(Tokens.GuideHalo to Tokens.GuideHaloStroke.toPx(), Tokens.GuideLine to Tokens.GuideStroke.toPx())
+    guideLines(guides).forEach { f ->
+        val x = left + (right - left) * f
+        val y = top + (bottom - top) * f
+        widths.forEach { (color, width) ->
+            drawLine(color, Offset(x, top), Offset(x, bottom), width)
+            drawLine(color, Offset(left, y), Offset(right, y), width)
+        }
+    }
+    if (guides == Guides.SAFE_AREA) {
+        val dash = Tokens.Dash.toPx()
+        listOf(Tokens.SafeAreaAction to null, Tokens.SafeAreaTitle to PathEffect.dashPathEffect(floatArrayOf(dash, dash))).forEach { (fraction, effect) ->
+            val inset = Offset((right - left) * (1 - fraction) / 2, (bottom - top) * (1 - fraction) / 2)
+            val area = Size((right - left) * fraction, (bottom - top) * fraction)
+            widths.forEach { (color, width) -> drawRect(color, Offset(left, top) + inset, area, style = Stroke(width, pathEffect = effect)) }
+        }
+    }
+}
 
 // ---- overlay controls (§4.1–4.5, §5) ---------------------------------------------------------
 

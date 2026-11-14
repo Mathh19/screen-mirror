@@ -74,6 +74,7 @@ import io.screenmirror.R
 import io.screenmirror.app.MonitorController
 import io.screenmirror.app.UiState
 import io.screenmirror.domain.AUDIO_BITRATE
+import io.screenmirror.domain.Guides
 import io.screenmirror.domain.Orientation
 import io.screenmirror.domain.Preset
 import io.screenmirror.domain.PresetMode
@@ -93,7 +94,7 @@ private val ChipShape = RoundedCornerShape(Tokens.RadiusChip)
 private val CardShape = RoundedCornerShape(Tokens.RadiusCard)
 
 /**
- * §4.10: Ajustes → [recording notice] → QUALIDADE → TAMANHO DA IMAGEM (+ girar/espelhar) → SOM → GRAVAÇÕES → footer.
+ * §4.10: Ajustes → [recording notice] → QUALIDADE → TAMANHO DA IMAGEM (+ girar/espelhar) → GUIAS → SOM → GRAVAÇÕES → footer.
  * [sheet] = bottom sheet (< 600dp) with a handle; else the full-height side panel.
  */
 @Composable
@@ -162,6 +163,14 @@ internal fun SettingsPanel(
             Text(scaleDescription(s.scale), style = Type.Caption)
             OrientationRow(s.orientation, enabled = !locked, onChange = c::setOrientation)
             Text("Girar e espelhar também valem para a gravação.", style = Type.Caption)
+
+            Section("Guias")
+            Guides.entries.chunked(2).forEach { row -> // §12.3: single choice, 2 columns, free while recording
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Tokens.Sm)) {
+                    row.forEach { g -> OptionChip(guidesLabel(g), selected = s.guides == g, Modifier.weight(1f)) { c.setGuides(g) } }
+                }
+            }
+            Text("Só aparecem na tela; não vão para a gravação.", style = Type.Caption)
 
             Section("Som")
             SoundRow(s.audioOn, enabled = !locked, onChange = c::setAudioOn)
@@ -363,6 +372,13 @@ private fun OrientationRow(o: Orientation, enabled: Boolean, onChange: (Orientat
             onChange(o.copy(mirrorV = !o.mirrorV))
         }
     }
+
+private fun guidesLabel(g: Guides) = when (g) {
+    Guides.NONE -> "Nenhuma"
+    Guides.THIRDS -> "Terços"
+    Guides.GRID -> "Grade"
+    Guides.SAFE_AREA -> "Área segura"
+}
 
 // ---- sound (§4.9, §7.4) --------------------------------------------------------------------------
 

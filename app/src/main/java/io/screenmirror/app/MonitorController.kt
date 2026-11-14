@@ -14,6 +14,7 @@ import android.util.Log
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import io.screenmirror.domain.Guides
 import io.screenmirror.domain.Orientation
 import io.screenmirror.domain.ScaleMode
 import io.screenmirror.domain.Settings
@@ -57,6 +58,7 @@ data class UiState(
     val measuredFps: Int = 0,
     val scale: ScaleMode = ScaleMode.FIT,
     val orientation: Orientation = Orientation(),
+    val guides: Guides = Guides.NONE,
     val audioOn: Boolean = true,
     val audio: AudioMonitor.Result? = null,
     /** USB input name, failure reason and live peak level (0..1; -1 = not measured yet) — shown in the audio section. */
@@ -140,7 +142,7 @@ class MonitorController(private val context: Context, background: Int, private v
                 ui { it.copy(audio = AudioMonitor.Result.FAILED, audioError = reason, audioLevel = 0f) }
             }
         }
-        state = UiState(scale = settings.scale, orientation = settings.orientation, audioOn = settings.audioOn, volume = settings.volume)
+        state = UiState(scale = settings.scale, orientation = settings.orientation, guides = settings.guides, audioOn = settings.audioOn, volume = settings.volume)
         audioManager.registerAudioDeviceCallback(audioDevices, main)
     }
 
@@ -220,6 +222,12 @@ class MonitorController(private val context: Context, background: Int, private v
             ui { it.copy(orientation = orientation) }
             saveSettings(settings.copy(orientation = orientation))
         }
+    }
+
+    /** I-04: screen only, so free while recording. */
+    fun setGuides(guides: Guides) {
+        ui { it.copy(guides = guides) }
+        work { saveSettings(settings.copy(guides = guides)) }
     }
 
     fun setAudioOn(on: Boolean) {
@@ -367,6 +375,7 @@ class MonitorController(private val context: Context, background: Int, private v
         audioOn = prefs.getBoolean("audio", true),
         volume = prefs.getFloat("volume", 1f),
         orientation = Orientation(prefs.getBoolean("rotate180", false), prefs.getBoolean("mirrorH", false), prefs.getBoolean("mirrorV", false)),
+        guides = runCatching { Guides.valueOf(prefs.getString("guides", null)!!) }.getOrDefault(Guides.NONE),
     )
 
     private fun saveSettings(s: Settings) {
@@ -374,7 +383,7 @@ class MonitorController(private val context: Context, background: Int, private v
         prefs.edit().putInt("w", s.width).putInt("h", s.height).putInt("fps", s.fps)
             .putString("scale", s.scale.name).putBoolean("audio", s.audioOn).putFloat("volume", s.volume)
             .putBoolean("rotate180", s.orientation.rotate180).putBoolean("mirrorH", s.orientation.mirrorH)
-            .putBoolean("mirrorV", s.orientation.mirrorV).apply()
+            .putBoolean("mirrorV", s.orientation.mirrorV).putString("guides", s.guides.name).apply()
     }
 
     /** BUG-02: callbacks may still fire after release() shut the worker down. */

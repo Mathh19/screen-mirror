@@ -41,6 +41,7 @@ data class Settings(
     val audioOn: Boolean = true,
     val volume: Float = 1f,
     val orientation: Orientation = Orientation(),
+    val guides: Guides = Guides.NONE,
 )
 
 /** I-01: fixes the source itself (a camera mounted upside down), so it also goes into the recording. */
@@ -49,6 +50,9 @@ data class Orientation(val rotate180: Boolean = false, val mirrorH: Boolean = fa
     val scaleX get() = if (rotate180 != mirrorH) -1f else 1f
     val scaleY get() = if (rotate180 != mirrorV) -1f else 1f
 }
+
+/** I-04 framing guides; drawn on screen only, never recorded. */
+enum class Guides { NONE, THIRDS, GRID, SAFE_AREA }
 
 /**
  * I-02 screen-only zoom: the image is scaled by [scale] around the view center, then moved by [panX]/[panY] px.
