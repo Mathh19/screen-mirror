@@ -71,6 +71,8 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.semantics.Role
@@ -141,6 +143,7 @@ private fun pressScale(interaction: MutableInteractionSource): Pair<Boolean, Flo
 /**
  * §4.7: 48dp chip, label (14 Bold) with an optional caption suffix under it ("sem compressão", "não suportado").
  * A radio option by default; [toggle] makes it an independent on/off chip (§12.1, `Role.Switch`, "ligado/desligado").
+ * The label wraps to 2 centered lines before it ellipsizes, so narrow columns at large font scales stay readable.
  */
 @Composable
 fun OptionChip(
@@ -152,6 +155,7 @@ fun OptionChip(
     minWidth: Dp = Tokens.Touch,
     toggle: Boolean = false,
     description: String? = null,
+    horizontalPadding: Dp = Tokens.Md,
     onClick: () -> Unit,
 ) {
     val interaction = remember { MutableInteractionSource() }
@@ -170,11 +174,11 @@ fun OptionChip(
                 description?.let { contentDescription = it }
                 if (toggle) stateDescription = if (selected) "ligado" else "desligado"
             }
-            .padding(horizontal = Tokens.Md, vertical = Tokens.Xs),
+            .padding(horizontal = horizontalPadding, vertical = Tokens.Xs),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        Text(text, style = Type.Chip, maxLines = 1, softWrap = false)
+        Text(text, style = Type.Chip, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
         suffix?.let { Text(it, style = Type.Caption, maxLines = 1) }
     }
 }

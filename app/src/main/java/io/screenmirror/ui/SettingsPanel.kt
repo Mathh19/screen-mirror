@@ -14,11 +14,13 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
@@ -364,18 +366,22 @@ private fun ScaleOption(mode: ScaleMode, selected: Boolean, modifier: Modifier, 
     }
 }
 
-/** §12.1: three independent on/off chips in equal columns; they change the recording, so recording locks them. */
+/**
+ * §12.1: three independent on/off chips in equal columns; they change the recording, so recording locks them.
+ * Three columns of a 360dp sheet leave ~100dp each: tighter side padding so "Espelhar" fits at +30 % font.
+ */
 @Composable
 private fun OrientationRow(o: Orientation, enabled: Boolean, onChange: (Orientation) -> Unit) =
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Tokens.Sm)) {
-        val chip = Modifier.weight(1f)
-        OptionChip("Girar 180°", o.rotate180, chip, enabled = enabled, toggle = true, description = "Girar 180 graus") {
+    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(Tokens.Sm)) {
+        val chip = Modifier.weight(1f).fillMaxHeight() // a 2-line label grows all three alike
+        val pad = Tokens.Xs
+        OptionChip("Girar 180°", o.rotate180, chip, enabled = enabled, toggle = true, description = "Girar 180 graus", horizontalPadding = pad) {
             onChange(o.copy(rotate180 = !o.rotate180))
         }
-        OptionChip("Espelhar ↔", o.mirrorH, chip, enabled = enabled, toggle = true, description = "Espelhar na horizontal") {
+        OptionChip("Espelhar ↔", o.mirrorH, chip, enabled = enabled, toggle = true, description = "Espelhar na horizontal", horizontalPadding = pad) {
             onChange(o.copy(mirrorH = !o.mirrorH))
         }
-        OptionChip("Espelhar ↕", o.mirrorV, chip, enabled = enabled, toggle = true, description = "Espelhar na vertical") {
+        OptionChip("Espelhar ↕", o.mirrorV, chip, enabled = enabled, toggle = true, description = "Espelhar na vertical", horizontalPadding = pad) {
             onChange(o.copy(mirrorV = !o.mirrorV))
         }
     }
