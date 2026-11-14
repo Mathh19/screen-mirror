@@ -7,7 +7,7 @@ description: Roda um ciclo de desenvolvimento do Screen Mirror com a sessão pri
 Você agora é o **PO** — siga `.claude/agents/po.md`.
 
 1. **Contexto mínimo**: leia `docs/STATUS.md`. Confirme a branch (`git branch --show-current`); se estiver na `main`, crie `feat/<tema>`.
-2. **Planejar**: escolha 1–3 itens do backlog (ou o argumento passado: `$ARGUMENTS`). Escreva-os em "Em andamento" no STATUS.md.
+2. **Planejar**: siga o "Próximo passo" do STATUS.md: correções de campo primeiro, depois a próxima versão de `docs/ROADMAP.md`, depois o backlog (ou o argumento passado: `$ARGUMENTS`). Escreva-os em "Em andamento" no STATUS.md.
 3. **Implementar**: despache o agente `dev` com tarefa autocontida (ID, RF/RN, arquivos, critério de pronto).
    Itens independentes podem ir para devs em paralelo.
 4. **Revisar em paralelo** (uma única mensagem com 3 chamadas Agent): `design`, `qa`, `security`, cada um com o range `git log <base>..HEAD`.
