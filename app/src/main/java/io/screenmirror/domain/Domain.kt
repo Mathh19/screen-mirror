@@ -50,6 +50,34 @@ data class Orientation(val rotate180: Boolean = false, val mirrorH: Boolean = fa
     val scaleY get() = if (rotate180 != mirrorV) -1f else 1f
 }
 
+/**
+ * I-02 screen-only zoom: the image is scaled by [scale] around the view center, then moved by [panX]/[panY] px.
+ * The image is assumed centered in the view, which [scaleBounds] guarantees.
+ */
+data class Zoom(val scale: Float = 1f, val panX: Float = 0f, val panY: Float = 0f) {
+    /** Where an image x/y at [edge] lands on screen, for a view whose center on that axis is [center]. */
+    fun x(edge: Float, center: Float) = center + (edge - center) * scale + panX
+    fun y(edge: Float, center: Float) = center + (edge - center) * scale + panY
+
+    /** One pinch/drag step: zoom by [factor] keeping the point under the centroid ([cx], [cy]) still, then drag by ([dx], [dy]). */
+    fun pinched(factor: Float, cx: Float, cy: Float, dx: Float, dy: Float, viewW: Int, viewH: Int, image: Bounds, max: Float): Zoom {
+        val next = (scale * factor).coerceAtMost(max)
+        val ratio = next / scale
+        val (mx, my) = viewW / 2f to viewH / 2f
+        return Zoom(next, cx - mx - (cx - mx - panX) * ratio + dx, cy - my - (cy - my - panY) * ratio + dy).clamped(viewW, viewH, image, max)
+    }
+
+    /** ≤ 1× is plain 1× (no drag at 1×); above it the pan stops where an image edge would come inside the view. */
+    fun clamped(viewW: Int, viewH: Int, image: Bounds, max: Float): Zoom {
+        if (scale <= 1f) return Zoom()
+        val s = scale.coerceAtMost(max)
+        fun limit(size: Float, view: Int) = ((size * s - view) / 2).coerceAtLeast(0f)
+        val lx = limit(image.right - image.left, viewW)
+        val ly = limit(image.bottom - image.top, viewH)
+        return Zoom(s, panX.coerceIn(-lx, lx), panY.coerceIn(-ly, ly))
+    }
+}
+
 /** RN-03: saved mode if the device still offers it, else largest MJPEG (YUY2 only if no MJPEG) at its highest fps. */
 fun pickMode(modes: List<VideoMode>, saved: Settings): Pair<VideoMode, Int>? {
     // ponytail: Settings has no format, so a saved size offered in both formats reopens as MJPEG.

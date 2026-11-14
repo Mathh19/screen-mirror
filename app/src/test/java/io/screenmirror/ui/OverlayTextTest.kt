@@ -17,6 +17,11 @@ class OverlayTextTest {
         assertEquals("61:05", elapsedText(3665))
     }
 
+    @Test fun `zoom value uses a decimal comma`() {
+        assertEquals("2,0×", zoomText(2f))
+        assertEquals("1,5×", zoomText(1.53f))
+    }
+
     @Test fun `sound meter steps`() {
         assertEquals(0, meterBars(-1f))
         assertEquals(0, meterBars(0f))

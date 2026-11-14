@@ -9,6 +9,7 @@ import android.view.SurfaceHolder
 import android.view.SurfaceView
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.slideInHorizontally
@@ -26,6 +27,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -54,12 +56,14 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -86,11 +90,15 @@ import io.screenmirror.app.NoticeItem
 import io.screenmirror.app.UiState
 import io.screenmirror.domain.SignalHealth
 import io.screenmirror.domain.VideoFormat
+import io.screenmirror.domain.Zoom
+import io.screenmirror.domain.scaleBounds
 import io.screenmirror.domain.signalHealth
 import io.screenmirror.media.AudioMonitor
 import io.screenmirror.media.FrameRenderer
+import java.util.Locale
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 // ponytail: pt-BR literals live here; move to strings.xml when a second language is needed (B-07).
 
@@ -110,6 +118,21 @@ fun MonitorScreen(c: MonitorController) {
     val settingsFocus = remember { FocusRequester() }
     var restoreFocus by remember { mutableStateOf(false) }
     var tvOpenedFrom by remember { mutableIntStateOf(TV_SETTINGS_BLOCK) }
+    // I-02: screen-only, never remembered; back to 1× on a new mode, image size or connection (§12.2).
+    var zoom by remember { mutableStateOf(Zoom()) }
+    var zoomHintAt by remember { mutableLongStateOf(0L) }
+    var zoomHint by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(s.mode, s.scale, streaming) { zoom = Zoom() }
+    LaunchedEffect(zoomHintAt) { if (zoomHintAt > 0) { zoomHint = true; delay(Tokens.ZoomHintMs); zoomHint = false } }
+    SideEffect { c.renderer.zoom = zoom }
+    val resetZoom = {
+        val from = zoom
+        scope.launch {
+            animate(1f, 0f, animationSpec = tween(Tokens.ZoomResetMs)) { t, _ -> zoom = Zoom(1 + (from.scale - 1) * t, from.panX * t, from.panY * t) }
+        }
+        Unit
+    }
 
     // RF-07: controls hide after a timeout (even with D-pad focus on one), never while the panel is open or without signal.
     // Notices are not part of the controls (§4.2), so an error waiting for ✕ no longer pins them.
@@ -140,15 +163,36 @@ fun MonitorScreen(c: MonitorController) {
             .background(Tokens.Bg)
             .onPreviewKeyEvent { overlay = true; touch(); false }
             .focusRequester(rootFocus)
-            .focusable()
-            .pointerInput(Unit) { detectTapGestures { overlay = !overlay; if (!overlay) panel = false } },
+            .focusable(),
     ) {
         val compact = maxWidth < Tokens.CompactBreakpoint
         val controls = overlay && streaming
         val enter = fadeIn(tween(Tokens.FadeInMs, easing = Tokens.FadeInEasing))
         val exit = fadeOut(tween(Tokens.FadeOutMs))
         val margin = if (compact) Tokens.MarginCompact else Tokens.MarginWide
+        val pillTop = if (compact) Tokens.PillTopCompact else Tokens.PillTopWide
+        // Same rectangle the renderer draws the 1× image in (the SurfaceView fills this box).
+        val (viewW, viewH) = constraints.maxWidth to constraints.maxHeight
+        val image = s.mode?.takeIf { streaming }?.let { scaleBounds(s.scale, it.width, it.height, viewW, viewH) }
+        val zoomable = image != null && !tv && !panel
+        val zoomed = zoom.scale > 1f
         VideoSurface(c.renderer)
+        // Tap = controls (§12.2: waits for a possible double tap only while zoomed); pinch/drag = zoom. The transform
+        // detector comes after the tap one, so it consumes a pinch before the tap detector could take it as a tap.
+        Box(
+            Modifier
+                .fillMaxSize()
+                .pointerInput(zoomed) {
+                    detectTapGestures(onDoubleTap = if (zoomed) { _ -> resetZoom() } else null) { overlay = !overlay; if (!overlay) panel = false }
+                }
+                .pointerInput(zoomable, image) {
+                    if (!zoomable || image == null) return@pointerInput
+                    detectTransformGestures { centroid, pan, factor, _ ->
+                        zoom = zoom.pinched(factor, centroid.x, centroid.y, pan.x, pan.y, viewW, viewH, image, Tokens.ZoomMax)
+                        if (factor != 1f) zoomHintAt = SystemClock.elapsedRealtime()
+                    }
+                },
+        )
         if (!streaming) EmptyState(s.connection, margin)
 
         // §3.1: phone footer sits on a 60 % → 0 black scrim.
@@ -164,7 +208,7 @@ fun MonitorScreen(c: MonitorController) {
         Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(start = margin, end = margin, bottom = margin)) {
             val clearPanel = Modifier.padding(end = shift)
             Column(
-                Modifier.align(Alignment.TopCenter).then(clearPanel).padding(top = if (compact) Tokens.PillTopCompact else Tokens.PillTopWide),
+                Modifier.align(Alignment.TopCenter).then(clearPanel).padding(top = pillTop),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(Tokens.Sm),
             ) {
@@ -176,6 +220,12 @@ fun MonitorScreen(c: MonitorController) {
                         NoticeCard(item, open) { c.dismissNotice(item.id) }
                     }
                 }
+            }
+            // §12.2: 48dp targets centered on the pill's 40dp row.
+            val besidePill = Modifier.padding(top = pillTop - (Tokens.Touch - Tokens.PillHeight) / 2)
+            val zoomButton = controls && zoomed
+            AnimatedVisibility(zoomHint || zoomButton, Modifier.align(Alignment.TopEnd).then(clearPanel).then(besidePill), enter = enter, exit = exit) {
+                ZoomIndicator(zoom.scale, onReset = if (zoomButton) resetZoom else null)
             }
             val bottom = when {
                 compact -> Alignment.BottomCenter
@@ -372,6 +422,26 @@ private fun StatusPill(s: UiState, compact: Boolean) = Pill {
         LevelBars(SOUND_BARS, meterBars(s.audioLevel), Tokens.Mint, Modifier.semantics { contentDescription = "Nível do som" })
     } else {
         Icon(AppIcons.VolumeOff, contentDescription = "Som da placa desligado", tint = Tokens.TextSecondary, modifier = Modifier.size(Tokens.IconSmall))
+    }
+}
+
+/** §12.2 "2,0×". */
+internal fun zoomText(scale: Float) = "%.1f×".format(PT_BR, scale)
+
+private val PT_BR = Locale.forLanguageTag("pt-BR")
+
+/** §12.2: zoom value pill; with [onReset] (controls visible) it is a 48dp button back to 1×. */
+@Composable
+private fun ZoomIndicator(scale: Float, onReset: (() -> Unit)?) {
+    val text = zoomText(scale)
+    val interaction = remember { MutableInteractionSource() }
+    val button = if (onReset == null) Modifier.semantics { contentDescription = "Zoom $text" } else {
+        focusRing(interaction, CircleShape).clip(CircleShape)
+            .clickable(interactionSource = interaction, indication = null, role = Role.Button, onClick = onReset)
+            .semantics { contentDescription = "Zoom $text. Toque para voltar ao tamanho normal" }
+    }
+    Box(button.defaultMinSize(minWidth = Tokens.Touch, minHeight = Tokens.Touch), contentAlignment = Alignment.Center) {
+        Pill { Text(text, style = Type.Chip, maxLines = 1) }
     }
 }
 

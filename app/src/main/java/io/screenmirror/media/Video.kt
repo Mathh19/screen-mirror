@@ -11,6 +11,7 @@ import io.screenmirror.domain.Orientation
 import io.screenmirror.domain.ScaleMode
 import io.screenmirror.domain.VideoFormat
 import io.screenmirror.domain.VideoMode
+import io.screenmirror.domain.Zoom
 import io.screenmirror.domain.scaleBounds
 import io.screenmirror.usb.UvcNative
 
@@ -25,6 +26,8 @@ class FrameRenderer(private val background: Int) {
 
     @Volatile var scale = ScaleMode.FIT
     @Volatile var orientation = Orientation()
+    /** I-02: screen only, the recorder never sees it. */
+    @Volatile var zoom = Zoom()
 
     fun attach(surface: Surface, width: Int, height: Int) = synchronized(lock) {
         this.surface = surface; this.width = width; this.height = height
@@ -39,7 +42,10 @@ class FrameRenderer(private val background: Int) {
         try {
             canvas.drawColor(background)
             val b = scaleBounds(scale, frame.width, frame.height, width, height)
-            dst.set(b.left, b.top, b.right, b.bottom)
+            val z = zoom
+            val cx = width / 2f
+            val cy = height / 2f
+            dst.set(z.x(b.left, cx), z.y(b.top, cy), z.x(b.right, cx), z.y(b.bottom, cy))
             val o = orientation
             canvas.scale(o.scaleX, o.scaleY, dst.centerX(), dst.centerY()) // a fresh canvas each frame: no restore needed
             canvas.drawBitmap(frame, null, dst, paint)
