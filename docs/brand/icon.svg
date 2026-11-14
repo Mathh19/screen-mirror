@@ -1,16 +1,19 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108" width="432" height="432">
-  <!-- Preview of the launcher icon (same geometry as res/drawable/ic_launcher_*.xml). -->
+  <!-- Icon v2 preview (docs/ICON_REDESIGN.md). Android resources: res/drawable/ic_launcher_*.xml
+       (same geometry; there the shadow is faked with stacked translucent copies, as VectorDrawable has no blur). -->
   <defs>
-    <radialGradient id="glow" cx="54" cy="50" r="48" gradientUnits="userSpaceOnUse">
-      <stop offset="0" stop-color="#6667FD" stop-opacity="0.35"/><stop offset="1" stop-color="#6667FD" stop-opacity="0"/>
-    </radialGradient>
-    <linearGradient id="brand" x1="26" y1="32" x2="82" y2="79" gradientUnits="userSpaceOnUse">
-      <stop offset="0" stop-color="#6667FD"/><stop offset="1" stop-color="#66FDB1"/>
-    </linearGradient>
+<radialGradient id="g7" gradientUnits="userSpaceOnUse" cx="26" cy="20" r="112"><stop offset="0" stop-color="#8284FF"/><stop offset="0.5" stop-color="#5B5CF6"/><stop offset="1" stop-color="#3B3CCB"/></radialGradient>
+<linearGradient id="g8" gradientUnits="userSpaceOnUse" x1="28" y1="35" x2="28" y2="73"><stop offset="0" stop-color="#FFFFFF"/><stop offset="1" stop-color="#DCDBEA"/></linearGradient>
+<linearGradient id="g9" gradientUnits="userSpaceOnUse" x1="28" y1="39" x2="28" y2="69"><stop offset="0" stop-color="#272440"/><stop offset="1" stop-color="#100F17"/></linearGradient>
+<filter id="shadow" x="-30%" y="-30%" width="160%" height="170%"><feGaussianBlur stdDeviation="2"/></filter>
   </defs>
-  <rect width="108" height="108" rx="24" fill="#000"/>
-  <rect width="108" height="108" rx="24" fill="url(#glow)"/>
-  <g transform="translate(54 52.5) scale(0.85) translate(-54 -54)" fill="none" stroke="url(#brand)" stroke-width="4.5" stroke-linecap="round">
-    <path d="M33,32 H75 A7,7 0 0 1 82,39 V63 A7,7 0 0 1 75,70 H33 A7,7 0 0 1 26,63 V39 A7,7 0 0 1 33,32 Z"/><path d="M40,48 V54 M47,44 V58 M54,40 V62 M61,45 V57 M68,48 V54"/><path d="M44,79 H64"/>
+  <clipPath id="squircle"><rect width="108" height="108" rx="24"/></clipPath>
+  <g clip-path="url(#squircle)">
+<path d="M0,0h108v108h-108z" fill="url(#g7)"/>
+<path d="M28,59.66 L28,43 A5,5 0 0 1 33,38 L75,38 A5,5 0 0 1 80,43 L80,59.66 A5,5 0 0 1 79.51,61.82 L74.08,73.16 A5,5 0 0 1 69.57,76 L38.43,76 A5,5 0 0 1 33.92,73.16 L28.49,61.82 A5,5 0 0 1 28,59.66 Z" fill="#160E6E" fill-opacity="0.55" filter="url(#shadow)"/>
+<path d="M28,56.66 L28,40 A5,5 0 0 1 33,35 L75,35 A5,5 0 0 1 80,40 L80,56.66 A5,5 0 0 1 79.51,58.82 L74.08,70.16 A5,5 0 0 1 69.57,73 L38.43,73 A5,5 0 0 1 33.92,70.16 L28.49,58.82 A5,5 0 0 1 28,56.66 Z" fill="url(#g8)"/>
+<path d="M32,56.55 L32,40.5 A1.5,1.5 0 0 1 33.5,39 L74.5,39 A1.5,1.5 0 0 1 76,40.5 L76,56.55 A1.5,1.5 0 0 1 75.85,57.2 L70.61,68.15 A1.5,1.5 0 0 1 69.26,69 L38.74,69 A1.5,1.5 0 0 1 37.39,68.15 L32.15,57.2 A1.5,1.5 0 0 1 32,56.55 Z" fill="url(#g9)"/>
+<path d="M61.7,46.3 a7,7 0 1,0 14,0 a7,7 0 1,0 -14,0 Z" fill="#66FDB1" fill-opacity="0.239"/>
+<path d="M64.4,46.3 a4.3,4.3 0 1,0 8.6,0 a4.3,4.3 0 1,0 -8.6,0 Z" fill="#66FDB1" fill-opacity="1"/>
   </g>
 </svg>
