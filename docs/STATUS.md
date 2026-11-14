@@ -3,7 +3,7 @@
 > Ponto de retomada. Mantido pelo PO via `/handoff`. Leia isto primeiro; não releia o histórico do git.
 
 ## Última sessão
-- Data: 2026-11-13 (ciclo 5) · Branch: `feat/design-v0.2` · Último commit: ver `git log -1 --oneline`
+- Data: 2026-11-14 (ciclo 6) · Branch: `feat/v0.3` · Último commit: ver `git log -1 --oneline`
 - **Ambiente local completo** (2026-11-12): JDK 17, Android SDK 35 + NDK 27.2 em `D:\DevTools`, Rust + cargo-ndk (README › Compilando).
 - **Releases:** tag `v*` → APK release assinado em GitHub Releases (docs/RELEASE.md). Chave em `D:\DevTools\keys`.
   **v0.1.1 publicada** (2026-11-12): CI e Release verdes, assinatura e checksum conferidos. A tag `v0.1.0` ficou órfã (sem release; falhou pela fonte).
@@ -41,7 +41,7 @@
   - Revisão: corrigidos QA BUG-01..05 (troca de modo durante o início da gravação, avisos), SEC-03/04 (texto da placa sanitizado e limitado) e design (layout com área estreita, rodapé, foco no "Salvando").
 
 ## Em andamento
-- Nada pela metade.
+- Ciclo 6 (`feat/v0.3`): v0.3 do ROADMAP. I-00 ícone v2 (dev em worktree, só `res/`) em paralelo com a spec de UI do design para I-01/02/04/07/12/20. Depois, dev A (render: I-01, I-02, I-04, I-07) e dev B (I-12, I-20).
 
 ## Próximo passo
 1. **Usuário:** instalar a v0.2.0 no celular (docs/TESTE_NO_CELULAR.md) e mandar o retorno. As correções de campo têm prioridade sobre o ciclo 6.
