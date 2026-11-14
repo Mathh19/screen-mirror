@@ -341,10 +341,7 @@ Ajustes · Fechar ajustes · Gravar · Parar gravação · Abrir última gravaç
 
 ## 8. Marca
 
-- **Ícone:** o mesmo conceito (monitor + pulso de sinal), refinado. O contorno do monitor fica mais grosso, em gradiente de sinal, com **5 barras simétricas** (curtas › médias › alta › médias › curtas) e base em gradiente, sobre preto.
-  - Ícone adaptativo 108dp, com tudo dentro da área segura de 66dp. Testado em máscara circular e em 48px.
-- **Banner TV (320×180dp):** ícone à esquerda; “Screen / **Mirror**” (Bold, “Mirror” em gradiente) e “MONITOR HDMI PORTÁTIL” (Rótulo) à direita; fundo preto com brilho violeta suave.
-- **Pendente:** exportar o ícone e o banner como SVG/vetor final. A versão do canvas é construída com formas simples, só como referência.
+Ícone v2 (conector HDMI + ponto menta sobre campo violeta) e banner da TV: especificação e regras de uso em [ICON_REDESIGN.md](ICON_REDESIGN.md). A prévia está em [brand/icon.svg](brand/icon.svg). No Android: `res/drawable/ic_launcher_{background,foreground,monochrome}.xml` e `tv_banner.xml`.
 
 ---
 
