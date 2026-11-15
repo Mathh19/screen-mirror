@@ -13,6 +13,7 @@ import android.net.Uri
 import android.os.Bundle
 import android.os.Environment
 import android.os.ParcelFileDescriptor
+import android.os.SharedMemory
 import android.os.StatFs
 import android.provider.MediaStore
 import android.view.Surface
@@ -20,77 +21,96 @@ import io.screenmirror.domain.AUDIO_BITRATE
 import io.screenmirror.domain.Orientation
 import io.screenmirror.domain.videoBitrate
 import java.io.IOException
+import java.nio.ByteBuffer
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
 /**
- * Records the source signal (RN-05) to MP4 in Movies/ScreenMirror via MediaStore (S-08).
- * Video: frames drawn on the H.264 encoder's input surface. Audio: PCM tee → AAC.
- * Thread model: drawFrame() from the decode thread, writeAudio() from the audio thread, stop() from anywhere.
+ * ADR-007 encoder session: H.264 (frames drawn on the encoder's input surface) + AAC (PCM tee), feeding a recording
+ * (MP4 from the next keyframe, RN-05) and, when replay is on, the [replay] ring (RN-13). Files go to
+ * Movies/ScreenMirror via MediaStore (S-08).
+ * Thread model: drawFrame() from the decode thread, writeAudio() from the audio thread, everything else from the worker.
  */
-class Recorder private constructor(
+class Recorder(
     private val context: Context,
-    private val uri: Uri,
-    private val pfd: ParcelFileDescriptor,
     private val width: Int,
     private val height: Int,
     fps: Int,
-    withAudio: Boolean,
-    /** Fixed for the whole file: the UI locks rotate/mirror while recording (§12.1). */
-    private val orientation: Orientation,
+    val withAudio: Boolean,
+    /** I-01. Read per frame; the UI locks it while recording (§12.1), the replay just follows it. */
+    @Volatile var orientation: Orientation,
+    /** Ring size in bytes, 0 = no replay. */
+    replayBytes: Int,
+    replaySeconds: Int,
 ) {
-    private val muxer = MediaMuxer(pfd.fileDescriptor, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
     private val video = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_VIDEO_AVC)
     private val audio = if (withAudio) MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_AUDIO_AAC) else null
     private val inputSurface: Surface
     private val paint = Paint(Paint.FILTER_BITMAP_FLAG)
     private val frameRect = Rect(0, 0, width, height)
+    private val videoInfo = MediaCodec.BufferInfo()
+    private val audioInfo = MediaCodec.BufferInfo()
+
+    /** Ashmem, so up to 128 MB stays off the Java heap limit and is freed in [close], not by the GC. */
+    private val replayMemory: SharedMemory?
+    private val replayMap: ByteBuffer?
+    val replay: ReplayRing?
 
     private val videoLock = Any()
     private val audioLock = Any()
+    /** Guards [videoFormat], [audioFormat] and [file]. */
     private val muxerLock = Any()
-    private var videoTrack = -1
-    private var audioTrack = -1
-    private var muxerStarted = false
+    private var videoFormat: MediaFormat? = null
+    private var audioFormat: MediaFormat? = null
+    /** The recording in progress, if any. */
+    private var file: Mp4File? = null
     @Volatile private var stopped = false
     private var audioBytes = 0L
     private var audioStartUs = -1L
 
     init {
-        val bitrate = videoBitrate(width, height, fps)
-        video.configure(
-            MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, width, height).apply {
-                setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface)
-                setInteger(MediaFormat.KEY_BIT_RATE, bitrate)
-                setInteger(MediaFormat.KEY_FRAME_RATE, fps)
-                setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 1)
-            },
-            null, null, MediaCodec.CONFIGURE_FLAG_ENCODE,
-        )
-        inputSurface = video.createInputSurface()
-        audio?.configure(
-            MediaFormat.createAudioFormat(MediaFormat.MIMETYPE_AUDIO_AAC, AudioMonitor.SAMPLE_RATE, AudioMonitor.CHANNELS).apply {
-                setInteger(MediaFormat.KEY_AAC_PROFILE, MediaCodecInfo.CodecProfileLevel.AACObjectLC)
-                setInteger(MediaFormat.KEY_BIT_RATE, AUDIO_BITRATE)
-                setInteger(MediaFormat.KEY_MAX_INPUT_SIZE, 16_384)
-            },
-            null, null, MediaCodec.CONFIGURE_FLAG_ENCODE,
-        )
-        video.start()
-        audio?.start()
+        try {
+            video.configure(
+                MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, width, height).apply {
+                    setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface)
+                    setInteger(MediaFormat.KEY_BIT_RATE, videoBitrate(width, height, fps))
+                    setInteger(MediaFormat.KEY_FRAME_RATE, fps)
+                    setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 1) // ADR-007: replay cuts on 1 s GOPs
+                },
+                null, null, MediaCodec.CONFIGURE_FLAG_ENCODE,
+            )
+            inputSurface = video.createInputSurface()
+            audio?.configure(
+                MediaFormat.createAudioFormat(MediaFormat.MIMETYPE_AUDIO_AAC, AudioMonitor.SAMPLE_RATE, AudioMonitor.CHANNELS).apply {
+                    setInteger(MediaFormat.KEY_AAC_PROFILE, MediaCodecInfo.CodecProfileLevel.AACObjectLC)
+                    setInteger(MediaFormat.KEY_BIT_RATE, AUDIO_BITRATE)
+                    setInteger(MediaFormat.KEY_MAX_INPUT_SIZE, 16_384)
+                },
+                null, null, MediaCodec.CONFIGURE_FLAG_ENCODE,
+            )
+            replayMemory = if (replayBytes > 0) SharedMemory.create("replay", replayBytes) else null
+            replayMap = replayMemory?.mapReadWrite()
+            replay = replayMap?.let { ReplayRing(it, replaySeconds * 1_000_000L) }
+            video.start()
+            audio?.start()
+        } catch (e: Exception) {
+            video.release(); audio?.release()
+            throw e
+        }
     }
 
     fun drawFrame(frame: Bitmap) { synchronized(videoLock) {
         if (stopped) return
         val canvas = inputSurface.lockHardwareCanvas()
         try {
-            canvas.scale(orientation.scaleX, orientation.scaleY, width / 2f, height / 2f) // I-01, same as the preview
+            val o = orientation
+            canvas.scale(o.scaleX, o.scaleY, width / 2f, height / 2f) // I-01, same as the preview
             canvas.drawBitmap(frame, null, frameRect, paint)
         } finally {
             inputSurface.unlockCanvasAndPost(canvas)
         }
-        drain(video, isVideo = true, endOfStream = false)
+        drain(video, videoInfo, isVideo = true, endOfStream = false)
     } }
 
     fun writeAudio(pcm: ByteArray, len: Int) { synchronized(audioLock) {
@@ -110,14 +130,46 @@ class Recorder private constructor(
             audioBytes += n
             offset += n
         }
-        drain(codec, isVideo = false, endOfStream = false)
+        drain(codec, audioInfo, isVideo = false, endOfStream = false)
     } }
 
-    /** Finalizes the file (RN-07). Returns its Uri, or null if nothing was written. */
-    fun stop(): Uri? {
+    /** Opens a new MP4; samples go in from the next keyframe. Throws IOException (storage) or MediaMuxer errors. */
+    fun startRecording() {
+        val f = Mp4File.create(context, "ScreenMirror_")
+        synchronized(muxerLock) {
+            file?.let { f.finish(context, keep = false); error("already recording") }
+            file = f
+            startIfReady(f)
+        }
+    }
+
+    /** Finalizes the recording (RN-07); the session keeps encoding for the replay. Returns null if nothing was written. */
+    fun stopRecording(): Uri? = synchronized(muxerLock) { file.also { file = null } }?.finish(context, keep = true)
+
+    /**
+     * RN-13: writes the replay ring to a new MP4, then empties it (it refills from the next keyframe).
+     * Throws when there is nothing buffered or the file can't be written.
+     */
+    fun saveReplay(): Uri {
+        val ring = checkNotNull(replay) { "replay off" }
+        val snap = ring.snapshot() ?: throw IOException("replay vazio")
+        try {
+            val (v, a) = synchronized(muxerLock) { videoFormat to audioFormat }
+            val f = Mp4File.create(context, "Replay_")
+            val written = runCatching { f.write(snap, checkNotNull(v), a) }
+            val uri = f.finish(context, keep = written.isSuccess)
+            written.getOrThrow()
+            return uri ?: throw IOException("replay vazio")
+        } finally {
+            ring.clear()
+        }
+    }
+
+    /** Flushes both encoders, finalizes any recording (RN-07) and frees everything. Returns the recording's Uri. */
+    fun close(): Uri? {
         stopped = true
         synchronized(videoLock) {
-            runCatching { video.signalEndOfInputStream(); drain(video, isVideo = true, endOfStream = true) }
+            runCatching { video.signalEndOfInputStream(); drain(video, videoInfo, isVideo = true, endOfStream = true) }
             runCatching { video.stop() }
             video.release()
             inputSurface.release()
@@ -127,45 +179,39 @@ class Recorder private constructor(
                 runCatching {
                     val index = codec.dequeueInputBuffer(10_000)
                     if (index >= 0) codec.queueInputBuffer(index, 0, 0, audioPtsUs(), MediaCodec.BUFFER_FLAG_END_OF_STREAM)
-                    drain(codec, isVideo = false, endOfStream = true)
+                    drain(codec, audioInfo, isVideo = false, endOfStream = true)
                 }
                 runCatching { codec.stop() }
                 codec.release()
             }
         }
-        val saved = synchronized(muxerLock) {
-            val ok = muxerStarted && runCatching { muxer.stop() }.isSuccess
-            muxer.release()
-            ok
-        }
-        pfd.close()
-        val resolver = context.contentResolver
-        return if (saved) {
-            resolver.update(uri, ContentValues().apply { put(MediaStore.Video.Media.IS_PENDING, 0) }, null, null)
-            uri
-        } else {
-            resolver.delete(uri, null, null)
-            null
-        }
+        val uri = stopRecording()
+        // Safe: both locks were taken after `stopped`, so no thread pushes into the ring anymore.
+        replayMap?.let(SharedMemory::unmap)
+        replayMemory?.close()
+        return uri
     }
 
     private fun audioPtsUs() = audioStartUs + audioBytes * 1_000_000 / (AudioMonitor.SAMPLE_RATE * AudioMonitor.CHANNELS * 2)
 
-    private fun drain(codec: MediaCodec, isVideo: Boolean, endOfStream: Boolean) {
-        val info = MediaCodec.BufferInfo()
+    private fun drain(codec: MediaCodec, info: MediaCodec.BufferInfo, isVideo: Boolean, endOfStream: Boolean) {
         var idleTries = 0
         while (true) {
             val index = codec.dequeueOutputBuffer(info, if (endOfStream) 10_000 else 0)
             when {
                 index == MediaCodec.INFO_TRY_AGAIN_LATER -> if (!endOfStream || ++idleTries > 100) return
-                index == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED -> addTrack(isVideo, codec.outputFormat)
+                index == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED -> synchronized(muxerLock) {
+                    if (isVideo) videoFormat = codec.outputFormat else audioFormat = codec.outputFormat
+                    file?.let(::startIfReady)
+                }
                 index >= 0 -> {
                     val out = codec.getOutputBuffer(index)
                     val isConfig = info.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG != 0
                     if (out != null && info.size > 0 && !isConfig) {
-                        synchronized(muxerLock) {
-                            if (muxerStarted) muxer.writeSampleData(if (isVideo) videoTrack else audioTrack, out, info)
-                        }
+                        val key = isVideo && info.flags and MediaCodec.BUFFER_FLAG_KEY_FRAME != 0
+                        synchronized(muxerLock) { file?.writeLive(out, info, isVideo, key) }
+                        // getOutputBuffer() sets position/limit to the sample, and the muxer doesn't move them.
+                        replay?.push(out, info.presentationTimeUs, isVideo, key)
                     }
                     codec.releaseOutputBuffer(index, false)
                     if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) return
@@ -174,16 +220,93 @@ class Recorder private constructor(
         }
     }
 
-    private fun addTrack(isVideo: Boolean, format: MediaFormat) { synchronized(muxerLock) {
-        if (muxerStarted) return
-        if (isVideo) videoTrack = muxer.addTrack(format) else audioTrack = muxer.addTrack(format)
-        if (videoTrack >= 0 && (audio == null || audioTrack >= 0)) {
+    /** Under [muxerLock]: starts the recording's muxer once every track has its format. */
+    private fun startIfReady(f: Mp4File) {
+        if (f.started) return
+        val v = videoFormat ?: return
+        val a = audioFormat
+        if (withAudio && a == null) return
+        f.start(v, a)
+        // The file waits for a keyframe; ask for one now instead of up to a GOP later.
+        video.setParameters(Bundle().apply { putInt(MediaCodec.PARAMETER_KEY_REQUEST_SYNC_FRAME, 0) })
+    }
+
+    /** One MP4 in MediaStore, pending until [finish]. */
+    private class Mp4File(private val uri: Uri, private val pfd: ParcelFileDescriptor) {
+        private val muxer = MediaMuxer(pfd.fileDescriptor, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
+        private var videoTrack = -1
+        private var audioTrack = -1
+        var started = false
+            private set
+        /** pts of the first written keyframe; -1 until then. Audio before it is dropped so both tracks start together. */
+        private var firstVideoPtsUs = -1L
+
+        fun start(videoFormat: MediaFormat, audioFormat: MediaFormat?) {
+            videoTrack = muxer.addTrack(videoFormat)
+            if (audioFormat != null) audioTrack = muxer.addTrack(audioFormat)
             muxer.start()
-            muxerStarted = true
-            // Frames before start() were dropped: force a keyframe so the file starts clean.
-            video.setParameters(Bundle().apply { putInt(MediaCodec.PARAMETER_KEY_REQUEST_SYNC_FRAME, 0) })
+            started = true
         }
-    } }
+
+        fun writeLive(data: ByteBuffer, info: MediaCodec.BufferInfo, isVideo: Boolean, key: Boolean) {
+            if (!started) return
+            if (isVideo) {
+                if (firstVideoPtsUs < 0) { if (!key) return; firstVideoPtsUs = info.presentationTimeUs }
+                muxer.writeSampleData(videoTrack, data, info)
+            } else if (audioTrack >= 0 && firstVideoPtsUs >= 0 && info.presentationTimeUs >= firstVideoPtsUs) {
+                muxer.writeSampleData(audioTrack, data, info)
+            }
+        }
+
+        /** The ring already starts at a keyframe with audio aligned to it. */
+        fun write(snap: ReplayRing.Snapshot, videoFormat: MediaFormat, audioFormat: MediaFormat?) {
+            start(videoFormat, audioFormat?.takeIf { snap.samples.any { !it.video } })
+            val info = MediaCodec.BufferInfo()
+            for (s in snap.samples) {
+                val track = if (s.video) videoTrack else audioTrack
+                if (track < 0) continue
+                info.set(s.offset, s.size, s.ptsUs, if (s.key) MediaCodec.BUFFER_FLAG_KEY_FRAME else 0)
+                muxer.writeSampleData(track, snap.data, info) // the muxer reads info.offset..size, not position/limit
+            }
+        }
+
+        /** Publishes the file ([keep] and something muxed) or deletes it. Returns its Uri when published. */
+        fun finish(context: Context, keep: Boolean): Uri? {
+            val ok = keep && started && runCatching { muxer.stop() }.isSuccess
+            muxer.release()
+            pfd.close()
+            val resolver = context.contentResolver
+            return if (ok) {
+                resolver.update(uri, ContentValues().apply { put(MediaStore.Video.Media.IS_PENDING, 0) }, null, null)
+                uri
+            } else {
+                resolver.delete(uri, null, null)
+                null
+            }
+        }
+
+        companion object {
+            /** [prefix] + timestamp, pending in Movies/ScreenMirror. Throws IOException when MediaStore refuses. */
+            fun create(context: Context, prefix: String): Mp4File {
+                val resolver = context.contentResolver
+                val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
+                val values = ContentValues().apply {
+                    put(MediaStore.Video.Media.DISPLAY_NAME, "$prefix$stamp.mp4")
+                    put(MediaStore.Video.Media.MIME_TYPE, "video/mp4")
+                    put(MediaStore.Video.Media.RELATIVE_PATH, "${Environment.DIRECTORY_MOVIES}/ScreenMirror")
+                    put(MediaStore.Video.Media.IS_PENDING, 1)
+                }
+                val uri = resolver.insert(MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY), values)
+                    ?: throw IOException("MediaStore insert failed")
+                return try {
+                    val pfd = resolver.openFileDescriptor(uri, "rw") ?: throw IOException("open failed")
+                    try { Mp4File(uri, pfd) } catch (e: Exception) { pfd.close(); throw e }
+                } catch (e: Exception) {
+                    resolver.delete(uri, null, null); throw e
+                }
+            }
+        }
+    }
 
     companion object {
         /** RN-08 threshold. */
@@ -191,29 +314,5 @@ class Recorder private constructor(
 
         @Suppress("DEPRECATION") // StatFs only needs the shared storage path
         fun freeBytes(): Long = StatFs(Environment.getExternalStorageDirectory().path).availableBytes
-
-        /** Throws IOException (storage) or IllegalStateException / MediaCodec errors (encoder can't do this size). */
-        fun start(context: Context, width: Int, height: Int, fps: Int, withAudio: Boolean, orientation: Orientation): Recorder {
-            val resolver = context.contentResolver
-            val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
-            val values = ContentValues().apply {
-                put(MediaStore.Video.Media.DISPLAY_NAME, "ScreenMirror_$stamp.mp4")
-                put(MediaStore.Video.Media.MIME_TYPE, "video/mp4")
-                put(MediaStore.Video.Media.RELATIVE_PATH, "${Environment.DIRECTORY_MOVIES}/ScreenMirror")
-                put(MediaStore.Video.Media.IS_PENDING, 1)
-            }
-            val uri = resolver.insert(MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY), values)
-                ?: throw IOException("MediaStore insert failed")
-            val pfd = try {
-                resolver.openFileDescriptor(uri, "rw") ?: throw IOException("open failed")
-            } catch (e: Exception) {
-                resolver.delete(uri, null, null); throw e
-            }
-            return try {
-                Recorder(context, uri, pfd, width, height, fps, withAudio, orientation)
-            } catch (e: Exception) {
-                pfd.close(); resolver.delete(uri, null, null); throw e
-            }
-        }
     }
 }

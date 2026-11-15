@@ -261,7 +261,8 @@ fun MonitorScreen(c: MonitorController) {
                 // §4.2: notices stay visible with the controls hidden.
                 s.notices.forEach { item ->
                     key(item.id) {
-                        val open = if (item.notice == Notice.RECORDING_SAVED && s.lastRecording != null) openLast else null
+                        val saved = item.notice == Notice.RECORDING_SAVED || item.notice == Notice.REPLAY_SAVED
+                        val open = if (saved && s.lastRecording != null) openLast else null
                         NoticeCard(item, open) { c.dismissNotice(item.id) }
                     }
                 }
@@ -675,6 +676,8 @@ private fun TvBlock(
 private fun noticeContent(notice: Notice): Pair<String, Color> = when (notice) {
     Notice.RECORDING_SAVED -> "Gravação salva em Filmes/ScreenMirror" to Tokens.Mint
     Notice.RECORDING_FAILED -> "Não foi possível gravar nesta resolução" to Tokens.Red
+    Notice.REPLAY_SAVED -> "Replay salvo em Filmes/ScreenMirror" to Tokens.Mint
+    Notice.REPLAY_FAILED -> "Não foi possível salvar o replay" to Tokens.Red
     Notice.LOW_STORAGE -> "Pouco espaço livre. A gravação precisa de pelo menos 500 MB." to Tokens.Yellow
     Notice.SIGNAL_LOST -> "Sinal perdido. Confira o cabo HDMI." to Tokens.Yellow
     Notice.NO_SUPPORTED_FORMAT -> "A placa usa um formato de vídeo que ainda não é suportado" to Tokens.Yellow

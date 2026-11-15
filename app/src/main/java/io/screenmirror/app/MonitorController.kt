@@ -22,8 +22,12 @@ import io.screenmirror.domain.Settings
 import io.screenmirror.domain.VideoFormat
 import io.screenmirror.domain.AUDIO_BITRATE
 import io.screenmirror.domain.VideoMode
+import io.screenmirror.domain.REPLAY_SECONDS
 import io.screenmirror.domain.pickMode
 import io.screenmirror.domain.recordingSecondsLeft
+import io.screenmirror.domain.replayBytes
+import io.screenmirror.domain.replayDurations
+import io.screenmirror.domain.replaySecondsFor
 import io.screenmirror.domain.videoBitrate
 import io.screenmirror.media.AudioMonitor
 import io.screenmirror.media.FrameRenderer
@@ -37,13 +41,13 @@ import java.util.concurrent.RejectedExecutionException
 
 enum class Connection { NO_DEVICE, WAITING_PERMISSION, CONNECTING, STREAMING }
 
-enum class Notice { RECORDING_SAVED, RECORDING_FAILED, LOW_STORAGE, SIGNAL_LOST, NO_SUPPORTED_FORMAT, OPEN_FAILED, MODE_FAILED, PERMISSION_DENIED, FPS_ADJUSTED, TOUCH_LOCKED;
+enum class Notice { RECORDING_SAVED, RECORDING_FAILED, REPLAY_SAVED, REPLAY_FAILED, LOW_STORAGE, SIGNAL_LOST, NO_SUPPORTED_FORMAT, OPEN_FAILED, MODE_FAILED, PERMISSION_DENIED, FPS_ADJUSTED, TOUCH_LOCKED;
 
     /** §7.5: errors stay on screen until dismissed; the rest auto-hide. */
-    val isError get() = this == RECORDING_FAILED || this == OPEN_FAILED
+    val isError get() = this == RECORDING_FAILED || this == REPLAY_FAILED || this == OPEN_FAILED
 
     /** About the previous connection attempt; a new connect() clears these but keeps recording outcomes (BUG-04). */
-    val isConnection get() = this != RECORDING_SAVED && this != RECORDING_FAILED && this != LOW_STORAGE && this != TOUCH_LOCKED
+    val isConnection get() = this !in setOf(RECORDING_SAVED, RECORDING_FAILED, REPLAY_SAVED, REPLAY_FAILED, LOW_STORAGE, TOUCH_LOCKED)
 }
 
 /** One notice on screen; [detail] is the technical line, shown in mono so field failures can be reported without adb. */
@@ -77,7 +81,17 @@ data class UiState(
     /** Estimated recording time that fit in free storage when recording started. */
     val recordingSecondsLeft: Long = 0,
     // ponytail: session-only; persisting it would need a MediaStore check that the file still exists.
+    /** Last recording or saved replay. */
     val lastRecording: Uri? = null,
+    /** RN-13: the user's switch (persisted). Active only when [replayDurations] isn't empty. */
+    val replayOn: Boolean = false,
+    /** Durations that fit the 128 MB ceiling in the current mode; empty with no mode or when none fits (4K60). */
+    val replayDurations: List<Int> = emptyList(),
+    /** Duration in use: the chosen one, or the longest that fits the current mode. */
+    val replaySeconds: Int = 30,
+    /** Seconds the buffer holds right now (updated ~1x/s). */
+    val replayBufferedSeconds: Int = 0,
+    val replaySaving: Boolean = false,
     /** Stacked, newest last (§4.2). */
     val notices: List<NoticeItem> = emptyList(),
 ) {
@@ -109,7 +123,10 @@ class MonitorController(private val context: Context, background: Int, private v
     private val audio = AudioMonitor(context)
     private val pipeline = VideoPipeline(
         renderer,
-        onFps = { fps -> ui { it.copy(measuredFps = fps) } },
+        onFps = { fps ->
+            val buffered = ((recorder?.replay?.bufferedUs() ?: 0L) / 1_000_000).toInt()
+            ui { it.copy(measuredFps = fps, replayBufferedSeconds = buffered) }
+        },
         onSignalLost = { detail ->
             work {
                 disconnect(Notice.SIGNAL_LOST, detail ?: UvcNative.lastError())
@@ -119,7 +136,11 @@ class MonitorController(private val context: Context, background: Int, private v
 
     private var camera: UvcCamera? = null
     private var deviceName: String? = null
-    private var recorder: Recorder? = null
+    /** ADR-007 encoder session: alive while recording and/or while replay is active. Volatile: onFps reads it. */
+    @Volatile private var recorder: Recorder? = null
+    /** Replay ring (bytes, seconds) [recorder] was opened with; null = no ring. */
+    private var recorderPlan: Pair<Int, Int>? = null
+    private var recording = false
     /** Mode/fps actually streaming (format included, unlike [settings]); null when stopped. */
     private var active: Pair<VideoMode, Int>? = null
     private var settings = loadSettings()
@@ -147,7 +168,10 @@ class MonitorController(private val context: Context, background: Int, private v
                 ui { it.copy(audio = AudioMonitor.Result.FAILED, audioError = reason, audioLevel = 0f) }
             }
         }
-        state = UiState(scale = settings.scale, orientation = settings.orientation, guides = settings.guides, audioOn = settings.audioOn, volume = settings.volume, audioDelayMs = audio.delayMs)
+        state = UiState(
+            scale = settings.scale, orientation = settings.orientation, guides = settings.guides, audioOn = settings.audioOn,
+            volume = settings.volume, audioDelayMs = audio.delayMs, replayOn = settings.replayOn, replaySeconds = settings.replaySeconds,
+        )
         audioManager.registerAudioDeviceCallback(audioDevices, main)
     }
 
@@ -226,8 +250,9 @@ class MonitorController(private val context: Context, background: Int, private v
     fun setOrientation(orientation: Orientation) {
         if (state.recording) return
         work {
-            if (recorder != null) return@work // state.recording lags the worker (BUG-01)
+            if (recording) return@work // state.recording lags the worker (BUG-01)
             renderer.orientation = orientation
+            recorder?.orientation = orientation // the replay follows it
             ui { it.copy(orientation = orientation) }
             saveSettings(settings.copy(orientation = orientation))
         }
@@ -244,7 +269,11 @@ class MonitorController(private val context: Context, background: Int, private v
         ui { it.copy(audioOn = on) }
         work {
             saveSettings(settings.copy(audioOn = on))
-            if (on) startAudioIfWanted() else { audio.stop(); ui { it.copy(audio = null, audioError = null, audioLevel = 0f) } }
+            if (on) startAudioIfWanted() else {
+                audio.stop()
+                ui { it.copy(audio = null, audioError = null, audioLevel = 0f) }
+                syncRecorder()
+            }
         }
     }
 
@@ -267,7 +296,38 @@ class MonitorController(private val context: Context, background: Int, private v
     }
 
     fun toggleRecording() = work {
-        if (recorder != null) stopRecording() else startRecording()
+        if (recording) { stopRecording(keepSession = true); syncRecorder() } else startRecording()
+    }
+
+    /**
+     * RN-13. [seconds] is one of [REPLAY_SECONDS]; a duration that doesn't fit the mode falls back to the longest
+     * that does. Any change zeroes the buffer; while recording it applies when the recording stops.
+     */
+    fun setReplay(on: Boolean, seconds: Int = state.replaySeconds) {
+        if (seconds !in REPLAY_SECONDS) return
+        work {
+            saveSettings(settings.copy(replayOn = on, replaySeconds = seconds))
+            syncRecorder()
+            publishReplay()
+        }
+    }
+
+    /** RN-13: writes the buffer to Movies/ScreenMirror, also while recording; same space rule as a recording (RN-08). */
+    fun saveReplay() = work {
+        val rec = recorder?.takeIf { it.replay != null } ?: return@work
+        if (Recorder.freeBytes() < Recorder.MIN_FREE_BYTES) {
+            ui { it.withNotice(Notice.LOW_STORAGE) }
+            return@work
+        }
+        ui { it.copy(replaySaving = true) }
+        val result = runCatching { rec.saveReplay() }
+        val uri = result.getOrNull()
+        if (uri == null) Log.w(TAG, "replay save failed", result.exceptionOrNull())
+        ui {
+            val done = it.copy(replaySaving = false, replayBufferedSeconds = 0, lastRecording = uri ?: it.lastRecording)
+            if (uri != null) done.withNotice(Notice.REPLAY_SAVED)
+            else done.withNotice(Notice.REPLAY_FAILED, result.exceptionOrNull()?.message)
+        }
     }
 
     /** UI-only notices (I-07 touch lock) share the same stack as the device ones. */
@@ -282,7 +342,7 @@ class MonitorController(private val context: Context, background: Int, private v
      * Gravar would otherwise restart the stream under the recorder (BUG-01, RN-04/05). Same mode = no-op (BUG-03).
      */
     private fun switchTo(mode: VideoMode, fps: Int) {
-        if (recorder != null || active == mode to fps) return
+        if (recording || active == mode to fps) return
         startStream(mode, fps)
     }
 
@@ -290,6 +350,7 @@ class MonitorController(private val context: Context, background: Int, private v
         val cam = camera ?: return
         val fps = requested.takeIf { it in mode.fpsOptions } ?: mode.fpsOptions.firstOrNull() ?: return // RN-01
         active = null
+        runCatching { closeRecorder() } // RN-13: a new mode zeroes the replay (never reached while recording, RN-04)
         pipeline.stop() // also stops the native stream, flagged as intentional (BUG-01)
         cam.stop()
         val started = try {
@@ -315,6 +376,7 @@ class MonitorController(private val context: Context, background: Int, private v
             val streaming = it.copy(connection = Connection.STREAMING, mode = mode, fps = fps, appliedFps = applied, measuredFps = 0)
             if (applied == fps) streaming else streaming.withNotice(Notice.FPS_ADJUSTED, "pedido $fps fps · placa aplicou $applied fps")
         }
+        syncRecorder()
     }
 
     private fun startAudioIfWanted() {
@@ -325,6 +387,7 @@ class MonitorController(private val context: Context, background: Int, private v
         val error = audio.lastError
         if (error != null) Log.w(TAG, "audio: $error")
         ui { it.copy(audio = result, audioInput = input, audioError = error, audioLevel = -1f) }
+        syncRecorder() // the replay's audio track follows the input (RN-06)
     }
 
     private fun startRecording() {
@@ -335,33 +398,90 @@ class MonitorController(private val context: Context, background: Int, private v
             return
         }
         val withAudio = audio.isRunning // RN-06
-        val rec = try {
-            Recorder.start(context, mode.width, mode.height, fps, withAudio, renderer.orientation)
+        try {
+            // ADR-007: reuse the replay's encoder; reopen it only if its audio track no longer matches.
+            val rec = recorder?.takeIf { it.withAudio == withAudio } ?: run { closeRecorder(); openRecorder(replayPlan()) }
+            rec.startRecording()
         } catch (e: Exception) {
             Log.w(TAG, "recorder start failed", e)
             ui { it.withNotice(Notice.RECORDING_FAILED, e.message) }
+            syncRecorder() // drops an encoder opened just for this recording
             return
         }
-        recorder = rec
-        pipeline.recorder = rec
-        audio.sink = rec::writeAudio
+        recording = true
         val left = recordingSecondsLeft(free, videoBitrate(mode.width, mode.height, fps) + if (withAudio) AUDIO_BITRATE else 0)
         ui { it.copy(recording = true, recordingSince = SystemClock.elapsedRealtime(), recordingSecondsLeft = left) }
     }
 
-    private fun stopRecording() {
-        val rec = recorder ?: return
-        recorder = null
-        pipeline.recorder = null
-        audio.sink = null
+    /** [keepSession]: the encoder goes on for the replay if it still has the ring the settings want. */
+    private fun stopRecording(keepSession: Boolean) {
+        val rec = recorder?.takeIf { recording } ?: return
+        recording = false
         ui { it.copy(saving = true) }
-        val result = runCatching { rec.stop() }
+        val plan = replayPlan()
+        val keep = keepSession && plan != null && plan == recorderPlan
+        val result = runCatching { if (keep) rec.stopRecording() else closeRecorder() }
         val uri = result.getOrNull()
         ui {
             val done = it.copy(recording = false, saving = false, lastRecording = uri ?: it.lastRecording)
             if (uri != null) done.withNotice(Notice.RECORDING_SAVED)
             else done.withNotice(Notice.RECORDING_FAILED, result.exceptionOrNull()?.message ?: "arquivo vazio")
         }
+    }
+
+    /** Replay ring the current mode needs, as (bytes, seconds); null when replay is off or no duration fits. */
+    private fun replayPlan(): Pair<Int, Int>? {
+        val (mode, fps) = active ?: return null
+        if (!settings.replayOn) return null
+        val bitrate = videoBitrate(mode.width, mode.height, fps)
+        val seconds = replaySecondsFor(replayDurations(bitrate), settings.replaySeconds) ?: return null
+        return replayBytes(bitrate, seconds).toInt() to seconds
+    }
+
+    /** Not recording: opens, reopens or closes the encoder so it matches what the replay needs now. Reopening zeroes it. */
+    private fun syncRecorder() {
+        if (recording) return
+        val plan = replayPlan()
+        val rec = recorder
+        if (rec != null && plan != null && plan == recorderPlan && rec.withAudio == audio.isRunning) return
+        runCatching { closeRecorder() }
+        if (plan != null) {
+            try {
+                openRecorder(plan)
+            } catch (e: Exception) {
+                Log.w(TAG, "replay start failed", e)
+                ui { it.withNotice(Notice.REPLAY_FAILED, e.message) }
+            }
+        }
+        publishReplay()
+    }
+
+    /** Throws MediaCodec/ashmem errors (encoder can't do this size, no memory). */
+    private fun openRecorder(plan: Pair<Int, Int>?): Recorder {
+        val (mode, fps) = checkNotNull(active) { "not streaming" }
+        val rec = Recorder(context, mode.width, mode.height, fps, audio.isRunning, renderer.orientation, plan?.first ?: 0, plan?.second ?: 0)
+        recorder = rec
+        recorderPlan = plan
+        pipeline.recorder = rec
+        audio.sink = rec::writeAudio
+        return rec
+    }
+
+    /** Stops the encoder; returns the Uri of a recording it was still writing (RN-07). */
+    private fun closeRecorder(): Uri? {
+        val rec = recorder ?: return null
+        recorder = null
+        recorderPlan = null
+        pipeline.recorder = null
+        audio.sink = null
+        return rec.close()
+    }
+
+    private fun publishReplay() {
+        val durations = active?.let { (mode, fps) -> replayDurations(videoBitrate(mode.width, mode.height, fps)) }.orEmpty()
+        val seconds = replaySecondsFor(durations, settings.replaySeconds) ?: settings.replaySeconds
+        val on = settings.replayOn
+        ui { it.copy(replayOn = on, replayDurations = durations, replaySeconds = seconds, replayBufferedSeconds = 0) }
     }
 
     /** Technical detail for NO_SUPPORTED_FORMAT: what the card offers vs. what we decode (RN-02). */
@@ -372,7 +492,8 @@ class MonitorController(private val context: Context, background: Int, private v
     }
 
     private fun disconnect(notice: Notice?, detail: String? = null) {
-        stopRecording() // RN-07: always finalize the file first
+        stopRecording(keepSession = false) // RN-07: always finalize the file first
+        runCatching { closeRecorder() } // replay-only encoder (RN-12)
         audio.stop()
         audio.usbFallback = null
         pipeline.stop()
@@ -382,7 +503,10 @@ class MonitorController(private val context: Context, background: Int, private v
         deviceName = null
         active = null
         ui {
-            val off = it.copy(connection = Connection.NO_DEVICE, mode = null, modes = emptyList(), card = null, measuredFps = 0, audio = null, audioError = null)
+            val off = it.copy(
+                connection = Connection.NO_DEVICE, mode = null, modes = emptyList(), card = null, measuredFps = 0, audio = null, audioError = null,
+                replayDurations = emptyList(), replayBufferedSeconds = 0,
+            )
             if (notice != null) off.withNotice(notice, detail) else off
         }
     }
@@ -397,6 +521,8 @@ class MonitorController(private val context: Context, background: Int, private v
         audioDelayMs = prefs.getInt("audioDelay", 0),
         orientation = Orientation(prefs.getBoolean("rotate180", false), prefs.getBoolean("mirrorH", false), prefs.getBoolean("mirrorV", false)),
         guides = runCatching { Guides.valueOf(prefs.getString("guides", null)!!) }.getOrDefault(Guides.NONE),
+        replayOn = prefs.getBoolean("replay", false),
+        replaySeconds = prefs.getInt("replaySeconds", 30).takeIf { it in REPLAY_SECONDS } ?: 30,
     )
 
     private fun saveSettings(s: Settings) {
@@ -405,7 +531,8 @@ class MonitorController(private val context: Context, background: Int, private v
             .putString("scale", s.scale.name).putBoolean("audio", s.audioOn).putFloat("volume", s.volume)
             .putInt("audioDelay", s.audioDelayMs)
             .putBoolean("rotate180", s.orientation.rotate180).putBoolean("mirrorH", s.orientation.mirrorH)
-            .putBoolean("mirrorV", s.orientation.mirrorV).putString("guides", s.guides.name).apply()
+            .putBoolean("mirrorV", s.orientation.mirrorV).putString("guides", s.guides.name)
+            .putBoolean("replay", s.replayOn).putInt("replaySeconds", s.replaySeconds).apply()
     }
 
     /** BUG-02: callbacks may still fire after release() shut the worker down. */

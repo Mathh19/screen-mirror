@@ -65,6 +65,7 @@ class VideoPipeline(
     /** Called on the video thread; the argument is the reason when the loop crashed, null on a plain stream end. */
     private val onSignalLost: (String?) -> Unit,
 ) {
+    /** ADR-007 encoder session (recording and/or replay), null when neither is on. */
     @Volatile var recorder: Recorder? = null
     @Volatile private var running = false
     private var thread: Thread? = null
