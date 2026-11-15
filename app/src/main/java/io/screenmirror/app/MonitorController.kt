@@ -73,6 +73,8 @@ data class UiState(
     val audioError: String? = null,
     val audioLevel: Float = 0f,
     val volume: Float = 1f,
+    /** I-14: speaker only, never remembered (the app always opens with sound). */
+    val muted: Boolean = false,
     val audioDelayMs: Int = 0,
     val recording: Boolean = false,
     /** Stop pressed, file still being finalized. */
@@ -100,6 +102,9 @@ data class UiState(
         copy(notices = (notices.filter { it.notice != notice } + NoticeItem(notice, detail)).takeLast(MAX_NOTICES))
 
     fun withoutConnectionNotices() = copy(notices = notices.filterNot { it.notice.isConnection })
+
+    /** Sound is reaching the speaker (or would, unmuted): what Silenciar and the volume gesture act on (§13.2). */
+    val soundPlaying get() = audioOn && audio == AudioMonitor.Result.STARTED
 
     private companion object { const val MAX_NOTICES = 3 }
 }
@@ -281,10 +286,18 @@ class MonitorController(private val context: Context, background: Int, private v
         if (granted) work { startAudioIfWanted() }
     }
 
+    /** Moving the volume (slider or gesture) also unmutes (§13.2). */
     fun setVolume(volume: Float) {
         audio.volume = volume
-        ui { it.copy(volume = volume) }
+        audio.muted = false
+        ui { it.copy(volume = volume, muted = false) }
         work { saveSettings(settings.copy(volume = volume)) }
+    }
+
+    /** I-14 / RN-15: speaker only; the recording and the replay keep the sound. */
+    fun setMuted(muted: Boolean) {
+        audio.muted = muted
+        ui { it.copy(muted = muted) }
     }
 
     /** I-12: playback only, so free while recording (the file never gets the delay). */

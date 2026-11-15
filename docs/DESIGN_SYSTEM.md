@@ -232,7 +232,7 @@ Desabilitado = opacidade 40–45%, sem interação.
 ### 4.13 Barra de controles da TV
 - Barra centralizada no rodapé, `surface` 92% + blur, raio 24, com 5 blocos: **Gravar · Qualidade · Tela · Som · Ajustes**.
 - Cada bloco tem ícone (24) + rótulo MAIÚSCULO (10) + **valor atual** (14 Bold), como “Menor atraso”, “Ajustar”, “70%” ou o timer `00:42`.
-- ← → navega entre os blocos; OK em Gravar grava ou para; OK nos demais abre o painel; Voltar fecha.
+- ← → navega entre os blocos; OK em Gravar grava ou para; OK em Som silencia (com o som tocando; senão abre o painel); OK em Replay salva (§13.5); OK nos demais abre o painel; Voltar fecha.
 - A barra fica oculta enquanto o painel está aberto. O painel usa o mesmo conteúdo dos tablets, na escala 1,25×.
 
 ---

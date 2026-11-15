@@ -198,26 +198,34 @@ internal fun selectionFill(selected: Boolean, interaction: MutableInteractionSou
     return Modifier.background(fill).border(Tokens.Stroke, if (selected) Tokens.Violet else Tokens.Border, shape)
 }
 
-/** §4.3: round overlay button (Ajustes, close). Pressed: 0.94 + pressed surface. */
+/**
+ * §4.3: round overlay button (Ajustes, close). Pressed: 0.94 + pressed surface.
+ * [selected] lays the §3.1 selection surface over it (Silenciado, §13.2); disabled = 45 %.
+ */
 @Composable
 fun RoundButton(
     description: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     size: Dp = Tokens.SettingsButton,
+    enabled: Boolean = true,
+    selected: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     val interaction = remember { MutableInteractionSource() }
     val (pressed, scale) = pressScale(interaction)
+    val selection = if (selected) Modifier.background(Tokens.VioletSelected).border(Tokens.Stroke, Tokens.Violet, CircleShape) else Modifier
     Box(
         modifier
             .size(size)
+            .alpha(if (enabled) 1f else Tokens.DisabledAlpha)
             .graphicsLayer { scaleX = scale; scaleY = scale }
             .then(focusRing(interaction, CircleShape))
             .clip(CircleShape)
             .background(if (pressed) Tokens.SurfacePressed else Tokens.Surface)
             .border(Tokens.Stroke, Tokens.Border, CircleShape)
-            .clickable(interactionSource = interaction, indication = null, role = Role.Button, onClick = onClick)
+            .then(selection)
+            .clickable(enabled = enabled, interactionSource = interaction, indication = null, role = Role.Button, onClick = onClick)
             .semantics { contentDescription = description },
         contentAlignment = Alignment.Center,
     ) { content() }

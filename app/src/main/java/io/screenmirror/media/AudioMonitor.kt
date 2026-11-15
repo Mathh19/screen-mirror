@@ -35,7 +35,13 @@ class AudioMonitor(private val context: Context) {
     @Volatile var usbFallback: (() -> PcmSource)? = null
 
     @Volatile var volume = 1f
-        set(value) { field = value.coerceIn(0f, 1f); track?.setVolume(field) }
+        set(value) { field = value.coerceIn(0f, 1f); track?.setVolume(playbackVolume) }
+
+    /** I-14 / RN-15: silences the speaker only; [sink] (recording, replay) keeps getting the PCM. */
+    @Volatile var muted = false
+        set(value) { field = value; track?.setVolume(playbackVolume) }
+
+    private val playbackVolume get() = if (muted) 0f else volume
 
     /** I-12: playback delay in ms (0..[MAX_DELAY_MS]), applied live; the recorder [sink] always gets undelayed PCM. */
     @Volatile var delayMs = 0
@@ -81,7 +87,7 @@ class AudioMonitor(private val context: Context) {
                 .setTransferMode(AudioTrack.MODE_STREAM).build()
         } catch (e: Exception) { src.close(); return fail("AudioTrack: ${e.message}") }
         if (t.state != AudioTrack.STATE_INITIALIZED) { src.close(); t.release(); return fail("AudioTrack not initialized") }
-        t.setVolume(volume)
+        t.setVolume(playbackVolume)
         source = src; track = t; running = true; inputName = src.name
         t.play()
         thread = Thread({ loop(src, t) }, "audio-monitor").apply { start() }

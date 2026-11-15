@@ -181,7 +181,7 @@ internal fun SettingsPanel(
 
             Section("Som")
             SoundRow(s.audioOn, enabled = !locked, onChange = c::setAudioOn)
-            val (status, dot) = soundStatus(s.audioOn, s.audio, s.audioLevel, s.audioInput)
+            val (status, dot) = soundStatus(s.audioOn, s.audio, s.audioLevel, s.audioInput, s.muted)
             StatusLine(status, dot)
             if (s.audioOn && s.audio != AudioMonitor.Result.STARTED) s.audioError?.let { Text(it, style = Type.Technical, maxLines = 2, overflow = TextOverflow.Ellipsis) } // for bug reports
             if (s.audioOn && s.audio == AudioMonitor.Result.STARTED) SoundMeter(s.audioLevel)
@@ -396,13 +396,14 @@ private fun guidesLabel(g: Guides) = when (g) {
 // ---- sound (§4.9, §7.4) --------------------------------------------------------------------------
 
 /** §7.4 status line and its dot color (null = no dot). */
-internal fun soundStatus(on: Boolean, result: AudioMonitor.Result?, level: Float, input: String?): Pair<String, Color?> {
+internal fun soundStatus(on: Boolean, result: AudioMonitor.Result?, level: Float, input: String?, muted: Boolean = false): Pair<String, Color?> {
     val card = input ?: "USB"
     return when {
         !on -> "Desligado. O vídeo continua normal." to null
         result == AudioMonitor.Result.NO_PERMISSION -> "Sem permissão de microfone. O vídeo continua normal." to Tokens.Yellow
         result == AudioMonitor.Result.NO_DEVICE -> "Esta placa não envia som" to Tokens.TextSecondary
         result == AudioMonitor.Result.FAILED -> "Não foi possível iniciar o som" to Tokens.Red
+        result == AudioMonitor.Result.STARTED && muted -> "Silenciado. A gravação continua com som." to null // §13.2
         result == null || level < 0f -> "Conectando ao som da placa…" to Tokens.TextSecondary // no reading yet
         level > Tokens.SilenceLevel -> "Recebendo áudio de $card" to Tokens.Mint
         else -> "Conectado a $card, mas nenhum som está chegando" to Tokens.Yellow

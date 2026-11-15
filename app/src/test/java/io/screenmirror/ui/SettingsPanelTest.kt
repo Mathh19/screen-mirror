@@ -43,5 +43,7 @@ class SettingsPanelTest {
         assertEquals(Tokens.Yellow, soundStatus(true, AudioMonitor.Result.NO_PERMISSION, 0f, null).second)
         assertEquals("Esta placa não envia som", soundStatus(true, AudioMonitor.Result.NO_DEVICE, 0f, null).first)
         assertEquals(Tokens.Red, soundStatus(true, AudioMonitor.Result.FAILED, 0f, null).second)
+        assertEquals("Silenciado. A gravação continua com som." to null, soundStatus(true, AudioMonitor.Result.STARTED, 0.3f, "Placa", muted = true))
+        assertEquals("Esta placa não envia som", soundStatus(true, AudioMonitor.Result.NO_DEVICE, 0f, null, muted = true).first)
     }
 }

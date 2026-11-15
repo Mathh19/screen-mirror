@@ -270,7 +270,9 @@ fun MonitorScreen(c: MonitorController) {
             // §12.2: 48dp targets centered on the pill's 40dp row (narrow: the zoom pill on the row below it).
             val touchInset = (Tokens.Touch - Tokens.PillHeight) / 2
             val besidePill = Modifier.padding(top = pillTop - touchInset)
-            val zoomRow = if (narrow) Modifier.padding(top = pillTop + Tokens.PillHeight + Tokens.Sm - touchInset) else besidePill
+            // §13.2: wide = the zoom pill sits left of Silenciar, fixed even while the button is hidden.
+            val zoomRow = if (narrow) Modifier.padding(top = pillTop + Tokens.PillHeight + Tokens.Sm - touchInset)
+            else besidePill.padding(end = if (tv) 0.dp else Tokens.Touch + Tokens.Sm)
             AnimatedVisibility(zoomShown, Modifier.align(Alignment.TopEnd).then(clearPanel).then(zoomRow), enter = enter, exit = exit) {
                 ZoomIndicator(zoom.scale, onReset = if (zoomButton) resetZoom else null)
             }
@@ -279,6 +281,10 @@ fun MonitorScreen(c: MonitorController) {
                 RoundButton(if (locked) "Destravar toque" else "Travar toque", onClick = if (locked) unlock else lock, size = Tokens.Touch) {
                     Icon(if (locked) Icons.Filled.Lock else AppIcons.LockOpen, contentDescription = null, tint = Tokens.Text, modifier = Modifier.size(Tokens.IconSmall))
                 }
+            }
+            // §13.2: mirrors the lock; the TV mutes from its Som block instead.
+            if (!tv) AnimatedVisibility(controls && !locked, Modifier.align(Alignment.TopEnd).then(clearPanel).then(besidePill), enter = enter, exit = exit) {
+                MuteButton(s, onToggle = { c.setMuted(!s.muted) })
             }
             val bottom = when {
                 compact -> Alignment.BottomCenter
@@ -292,7 +298,7 @@ fun MonitorScreen(c: MonitorController) {
                 exit = exit,
             ) {
                 when {
-                    tv -> TvBar(s, preset, tvOpenedFrom, settingsFocus, c::toggleRecording) { index -> tvOpenedFrom = index; panel = true; touch() }
+                    tv -> TvBar(s, preset, tvOpenedFrom, settingsFocus, c::toggleRecording, { c.setMuted(!s.muted) }) { index -> tvOpenedFrom = index; panel = true; touch() }
                     compact -> PhoneControls(s, settingsFocus, togglePanel, c::toggleRecording, openLast)
                     else -> WideControls(s, narrow, settingsFocus, togglePanel, c::toggleRecording, openLast)
                 }
@@ -579,11 +585,21 @@ private fun StatusPill(s: UiState, compact: Boolean) = Pill {
     }
     PillDivider()
     if (s.audio == AudioMonitor.Result.STARTED) {
-        Icon(AppIcons.VolumeUp, contentDescription = null, tint = Tokens.Text, modifier = Modifier.size(Tokens.IconSmall))
+        // §13.2: silenced ≠ off — the bars stay live because the sound still reaches the file.
+        if (s.muted) Icon(AppIcons.VolumeOff, contentDescription = "Som silenciado", tint = Tokens.Text, modifier = Modifier.size(Tokens.IconSmall))
+        else Icon(AppIcons.VolumeUp, contentDescription = null, tint = Tokens.Text, modifier = Modifier.size(Tokens.IconSmall))
         LevelBars(SOUND_BARS, meterBars(s.audioLevel), Tokens.Mint, Modifier.semantics { contentDescription = "Nível do som" })
     } else {
         Icon(AppIcons.VolumeOff, contentDescription = "Som da placa desligado", tint = Tokens.TextSecondary, modifier = Modifier.size(Tokens.IconSmall))
     }
+}
+
+/** §13.2: Silenciar / Ativar som; disabled while no sound is playing. */
+@Composable
+private fun MuteButton(s: UiState, onToggle: () -> Unit) = RoundButton(
+    if (s.muted) "Ativar som" else "Silenciar", onToggle, size = Tokens.Touch, enabled = s.soundPlaying, selected = s.muted && s.soundPlaying,
+) {
+    Icon(if (s.muted) AppIcons.VolumeOff else AppIcons.VolumeUp, contentDescription = null, tint = Tokens.Text, modifier = Modifier.size(Tokens.IconSmall))
 }
 
 /** §12.2 "2,0×". */
@@ -616,7 +632,15 @@ private fun PillDivider() = Box(Modifier.width(Tokens.Stroke).height(Tokens.Divi
 
 /** Gravar · Qualidade · Tela · Som · Ajustes. OK on Gravar records/stops; on the others it opens the panel. */
 @Composable
-private fun TvBar(s: UiState, preset: PresetMode?, focusIndex: Int, focus: FocusRequester, onRecord: () -> Unit, onOpenPanel: (Int) -> Unit) {
+private fun TvBar(
+    s: UiState,
+    preset: PresetMode?,
+    focusIndex: Int,
+    focus: FocusRequester,
+    onRecord: () -> Unit,
+    onMute: () -> Unit,
+    onOpenPanel: (Int) -> Unit,
+) {
     val shape = RoundedCornerShape(Tokens.RadiusSheet)
     Row(
         Modifier.clip(shape).background(Tokens.SurfaceTvBar).border(Tokens.Stroke, Tokens.Border, shape).padding(Tokens.Sm),
@@ -634,9 +658,15 @@ private fun TvBar(s: UiState, preset: PresetMode?, focusIndex: Int, focus: Focus
         }
         TvBlock("Qualidade", preset?.let { presetName(it.preset) } ?: "${s.mode?.height ?: 0}p · $fps", at(1), onClick = { onOpenPanel(1) }) { BlockIcon(AppIcons.Hd) }
         TvBlock("Tela", scaleLabel(s.scale), at(2), onClick = { onOpenPanel(2) }) { BlockIcon(AppIcons.AspectRatio) }
-        TvBlock(
-            "Som", if (s.audioOn) "${(s.volume * PERCENT).roundToInt()}%" else "Desligado", at(3), onClick = { onOpenPanel(3) },
-        ) { BlockIcon(if (s.audioOn) AppIcons.VolumeUp else AppIcons.VolumeOff) }
+        // §13.2: OK silences while sound plays; otherwise it opens the panel (volume and delay live there).
+        val sound = when {
+            !s.audioOn -> "Desligado"
+            s.muted && s.soundPlaying -> "Silenciado"
+            else -> "${(s.volume * PERCENT).roundToInt()}%"
+        }
+        TvBlock("Som", sound, at(3), onClick = { if (s.soundPlaying) onMute() else onOpenPanel(3) }) {
+            BlockIcon(if (s.audioOn && !(s.muted && s.soundPlaying)) AppIcons.VolumeUp else AppIcons.VolumeOff)
+        }
         TvBlock("Ajustes", "Abrir", at(TV_SETTINGS_BLOCK), onClick = { onOpenPanel(TV_SETTINGS_BLOCK) }) { BlockIcon(AppIcons.Tune) }
     }
 }
