@@ -49,6 +49,9 @@ data class Settings(
     val audioDelayMs: Int = 0,
     val orientation: Orientation = Orientation(),
     val guides: Guides = Guides.NONE,
+    /** RN-13: off by default (keeps the encoder running). */
+    val replayOn: Boolean = false,
+    val replaySeconds: Int = 30,
 )
 
 /** I-20 "Sobre a placa". [name] arrives sanitized (SEC-03); [uvcVersion] is BCD (0x0100 = 1.00). */
@@ -164,6 +167,24 @@ const val AUDIO_BITRATE = 128_000
 /** Seconds of recording that fit in [freeBytes] at the target bitrates (estimate: the encoder is VBR). */
 fun recordingSecondsLeft(freeBytes: Long, bitsPerSecond: Int): Long =
     if (freeBytes <= 0 || bitsPerSecond <= 0) 0 else freeBytes * 8 / bitsPerSecond
+
+/** RN-13 memory ceiling of the replay buffer. */
+const val REPLAY_MAX_BYTES = 128L * 1024 * 1024
+
+/** RN-13 choices, shortest first. */
+val REPLAY_SECONDS = listOf(30, 60, 120)
+
+/**
+ * Bytes the replay ring needs for [seconds] at video [bitrateBps] + AAC: one extra GOP (1 s, the ring trims by whole
+ * GOPs) and 20 % headroom for the VBR encoder overshooting its target.
+ */
+fun replayBytes(bitrateBps: Int, seconds: Int): Long = (seconds + 1L) * (bitrateBps + AUDIO_BITRATE) / 8 * 6 / 5
+
+/** RN-13: the durations whose ring fits in [REPLAY_MAX_BYTES] at this bitrate (may be empty, e.g. 4K60). */
+fun replayDurations(bitrateBps: Int): List<Int> = REPLAY_SECONDS.filter { replayBytes(bitrateBps, it) <= REPLAY_MAX_BYTES }
+
+/** The wanted duration if it fits, else the longest one that does; null when none fits. */
+fun replaySecondsFor(durations: List<Int>, wanted: Int): Int? = durations.lastOrNull { it <= wanted } ?: durations.firstOrNull()
 
 /** §4.6 quality presets, in display order. */
 enum class Preset { LOW_LATENCY, BALANCED, BEST_QUALITY }
