@@ -340,8 +340,10 @@ fun MonitorScreen(c: MonitorController, pip: Boolean) {
         // §3.6: pill, notices and buttons slide clear of the side panel in 200ms.
         val panelWidth = if (panel && !compact) Tokens.SidePanelWidth else 0.dp
         val shift by animateDpAsState(panelWidth, tween(Tokens.ShiftMs), label = "shift")
-        // Decided by the width left beside the panel, not the screen: a landscape phone keeps only ~392dp.
-        val narrow = maxWidth - panelWidth < Tokens.NarrowControlsBreakpoint
+        // Decided by the width left beside the panel and the cutout/bars, not the screen: a landscape phone keeps only ~392dp.
+        val safe = WindowInsets.safeDrawing
+        val sideInsets = with(density) { (safe.getLeft(this, direction) + safe.getRight(this, direction)).toDp() }
+        val narrow = maxWidth - panelWidth - sideInsets < Tokens.NarrowControlsBreakpoint
         Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(start = margin, end = margin, bottom = margin)) {
             val clearPanel = Modifier.padding(end = shift)
             val zoomButton = controls && zoomed && !locked
@@ -361,7 +363,9 @@ fun MonitorScreen(c: MonitorController, pip: Boolean) {
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(Tokens.Sm),
             ) {
-                AnimatedVisibility(controls, clearLock, enter = enter, exit = exit) { StatusPill(s, narrow) }
+                AnimatedVisibility(controls, clearLock, enter = enter, exit = exit) {
+                    StatusPill(s, narrow, showFps = !(narrow && density.fontScale > Tokens.PillFpsMaxFontScale))
+                }
                 if (noticeStep > 0.dp && s.notices.isNotEmpty()) Spacer(Modifier.height(noticeStep))
                 // §4.2: notices stay visible with the controls hidden.
                 s.notices.forEach { item ->
@@ -406,7 +410,7 @@ fun MonitorScreen(c: MonitorController, pip: Boolean) {
                 when {
                     tv -> TvBar(s, preset, tvOpenedFrom, settingsFocus, c::toggleRecording, { c.setMuted(!s.muted) }, c::saveReplay) { index -> tvOpenedFrom = index; panel = true; touch() }
                     compact -> PhoneControls(s, settingsFocus, togglePanel, c::toggleRecording, openLast, c::saveReplay)
-                    else -> WideControls(s, narrow, settingsFocus, togglePanel, c::toggleRecording, openLast, c::saveReplay)
+                    else -> WideControls(s, narrow, panel, settingsFocus, togglePanel, c::toggleRecording, openLast, c::saveReplay)
                 }
             }
         }
@@ -704,11 +708,15 @@ private fun PhoneControls(
     }
 }
 
-/** Landscape / tablet: bottom-right row [timer] · [última] · Ajustes · [Replay] · Gravar; [narrow] puts the timer above the row. */
+/**
+ * Landscape / tablet: bottom-right row [timer] · [última] · Ajustes · [Replay] · Gravar; [narrow] puts the timer above
+ * the row and, with the [panel] open, keeps only Replay and Gravar (§13.1: the panel has its own close).
+ */
 @Composable
 private fun WideControls(
     s: UiState,
     narrow: Boolean,
+    panel: Boolean,
     settingsFocus: FocusRequester,
     onSettings: () -> Unit,
     onRecord: () -> Unit,
@@ -718,8 +726,10 @@ private fun WideControls(
     if (s.recording && narrow) RecordingTimer(s, wide = false)
     Row(horizontalArrangement = Arrangement.spacedBy(Tokens.Lg), verticalAlignment = Alignment.CenterVertically) {
         if (s.recording && !narrow) RecordingTimer(s, wide = true)
-        s.lastRecording?.let { LastRecordingButton(it, onOpenLast) }
-        SettingsButton(settingsFocus, onSettings)
+        if (!(narrow && panel)) {
+            s.lastRecording?.let { LastRecordingButton(it, onOpenLast) }
+            SettingsButton(settingsFocus, onSettings)
+        }
         if (s.replayActive) SaveReplayButton(s, onSaveReplay)
         RecordButton(s.recording, s.saving, enabled = !s.replaySaving, onClick = onRecord)
     }
@@ -782,13 +792,21 @@ private fun healthName(h: SignalHealth?) = when (h) {
     null -> "medindo"
 }
 
-/** §4.1: dot · mode · [sem compressão] | health bars · [fps reais] | sound. Compact (< 600dp) drops the tag and real fps. */
+/**
+ * §4.1: dot · mode · [sem compressão] | health bars · [fps reais] | sound. Compact (< 600dp) drops the tag and real fps;
+ * [showFps] = false (compact with large text) drops the "· 60" too.
+ */
 @Composable
-private fun StatusPill(s: UiState, compact: Boolean) = Pill {
+private fun StatusPill(s: UiState, compact: Boolean, showFps: Boolean) = Pill {
     PulsingDot(if (s.recording) Tokens.Red else Tokens.Mint, pulsing = s.recording)
     val fps = if (s.appliedFps > 0) s.appliedFps else s.fps
     val mode = s.mode
-    Text(if (compact) "${mode?.height ?: 0}p · $fps" else "${mode?.label.orEmpty()} · $fps fps", style = Type.Body, maxLines = 1)
+    val label = when {
+        !compact -> "${mode?.label.orEmpty()} · $fps fps"
+        showFps -> "${mode?.height ?: 0}p · $fps"
+        else -> "${mode?.height ?: 0}p"
+    }
+    Text(label, style = Type.Body, maxLines = 1)
     if (!compact && mode?.format == VideoFormat.YUY2) {
         Text(
             "sem compressão", style = Type.Caption, maxLines = 1,

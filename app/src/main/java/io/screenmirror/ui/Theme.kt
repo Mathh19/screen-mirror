@@ -100,8 +100,13 @@ object Tokens {
     val TvBlockMinWidth = 104.dp // §13.5: 6 blocks (with Replay) must fit 720dp at 1,25×
     val SidePanelWidth = 360.dp
     val CompactBreakpoint = 600.dp
-    /** Width left beside the side panel under which the controls use the phone layout (compact pill, timer on top). */
-    val NarrowControlsBreakpoint = 480.dp
+    /**
+     * Width left beside the side panel and the side insets under which the controls use the phone layout (compact
+     * pill, timer on top, §13.1). 640dp: below it the wide row with Replay and the full pill no longer fit.
+     */
+    val NarrowControlsBreakpoint = 640.dp
+    /** §13.1: in narrow, above this font scale the pill drops its "· 60". */
+    const val PillFpsMaxFontScale = 1.15f
     const val SheetMaxHeightFraction = 0.72f
     const val DisabledAlpha = 0.45f
     const val SavingAlpha = 0.40f
