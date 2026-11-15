@@ -1,0 +1,46 @@
+# Novidades
+
+Notas de cada versão, escritas para quem usa o app. A seção de uma versão vira o texto da página de Releases
+quando a tag é publicada (ver [docs/RELEASE.md](docs/RELEASE.md)). Formato: `## vX.Y.Z — AAAA-MM-DD`.
+
+## v0.3.0 — 2026-11-14
+
+### Novo
+- **Ícone novo**: conector HDMI com o ponto verde de "ao vivo", sobre fundo violeta. A TV ganhou banner novo também.
+- **Girar e espelhar a imagem** (Ajustes › Tamanho da imagem): girar 180°, espelhar na horizontal ou na vertical.
+  Corrige câmeras montadas de ponta-cabeça, e o vídeo gravado sai do mesmo jeito.
+- **Zoom com pinça** (de 1× a 4×), arrastando para mover. Dois toques voltam ao normal. Só muda a tela; a gravação não é afetada.
+- **Guias de enquadramento**: terços, grade ou área segura, desenhadas por cima da imagem (não aparecem na gravação).
+- **Travar o toque**: o cadeado no canto bloqueia toques acidentais enquanto você joga. Segure 2 s no cadeado para destravar.
+- **Atraso do som** (Ajustes › Som): de 0 a 300 ms, para alinhar o som com a imagem. A gravação continua sem atraso.
+- **Sobre a placa** (Ajustes): mostra as resoluções, formatos e o som que sua placa oferece, com o botão
+  **Copiar relatório** para mandar ao suporte.
+
+### Corrigido
+- O zoom saía das bordas da imagem quando o aparelho girava.
+- Textos cortados nos botões de girar e espelhar e sobreposição do zoom com a barra de status em celulares estreitos.
+- Mais proteção contra placas que enviam nomes com caracteres estranhos.
+
+## v0.2.0 — 2026-11-13
+
+### Novo
+- **Visual novo** em todo o app, com foco em deixar o vídeo em primeiro plano.
+- **Boas-vindas** na primeira abertura, explicando o encaixe e por que o Android pede "câmera".
+- **Predefinições de qualidade**: Menor atraso, Equilibrado e Melhor qualidade, calculadas a partir da sua placa.
+  Resolução e taxa de quadros manuais ficam em "Avançado".
+- **Saúde do sinal** na barra de status (barras verdes, amarelas ou vermelhas) e mini medidor de som.
+- **Tempo restante de gravação** junto do cronômetro, e atalho para **abrir a última gravação**.
+- Tela inicial mostra o que já está conectado: console, placa, adaptador e aparelho.
+- Barra de controles própria para **TV**, com letras maiores e navegação pelo controle remoto.
+
+### Corrigido
+- Tocar numa predefinição logo depois de começar a gravar podia trocar a resolução no meio do arquivo.
+- Um erro de gravação podia sumir sem ser visto ao voltar para o app.
+- "0 GB livres" aparecia mesmo com espaço suficiente.
+
+## v0.1.6 e anteriores — 2026-11-12 a 2026-11-13
+- Primeiras versões: imagem da placa em tela cheia, escolha de resolução, taxa de quadros e tamanho da imagem, som da placa,
+  gravação em MP4 na pasta Filmes/ScreenMirror.
+- Som direto pela USB quando o Android não reconhece o áudio da placa.
+- Vídeo "sem compressão" para placas que só oferecem certos modos assim.
+- Correção do "Sinal perdido" logo ao conectar e da taxa de quadros que não era aplicada.
