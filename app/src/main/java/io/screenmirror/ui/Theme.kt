@@ -97,7 +97,7 @@ object Tokens {
     val BarMaxHeight = 14.dp
     val ScrimHeight = 200.dp
     val TvBlockMinHeight = 56.dp
-    val TvBlockMinWidth = 112.dp
+    val TvBlockMinWidth = 104.dp // §13.5: 6 blocks (with Replay) must fit 720dp at 1,25×
     val SidePanelWidth = 360.dp
     val CompactBreakpoint = 600.dp
     /** Width left beside the side panel under which the controls use the phone layout (compact pill, timer on top). */
@@ -189,6 +189,14 @@ object Tokens {
     const val AudioDelayMaxMs = 300 // I-12
     const val AudioDelayStepMs = 10
     const val CopiedMs = 2_000L // I-20 "Copiado"
+
+    // §13 v0.4 features
+    val GestureTrack = 96.dp // I-08 vertical brightness/volume bar; thickness = MeterHeight
+    /** Fraction of the view height a swipe covers to go 0 → 100 %. Calibration knob: tune on the device. */
+    const val GestureFullSwipe = 0.60f
+    const val GestureHintMs = ZoomHintMs // gesture bar and the Ajustar/Preencher pill fade after release
+    const val BrightnessMin = 0.01f // window brightness floor so the screen never goes black
+    const val PipEmptyRingFraction = 0.50f // I-09: empty-state ring height ÷ PiP window height
 }
 
 /** Satoshi, fetched at build time (see app/build.gradle.kts). */
@@ -213,6 +221,7 @@ object Type {
     val BlockValue = TextStyle(fontFamily = Satoshi, fontSize = 14.sp, fontWeight = FontWeight.Bold, fontFeatureSettings = TABULAR, color = Tokens.Text)
     val Chip = BlockValue // §4.7: 14 Bold
     val Button = Item.copy(color = Tokens.OnPrimary)
+    val RoundValue = TextStyle(fontFamily = Satoshi, fontSize = 12.sp, fontWeight = FontWeight.Bold, fontFeatureSettings = TABULAR, color = Tokens.Text) // §13.5 "0:42" inside a 56dp button
     val Caption = TextStyle(fontFamily = Satoshi, fontSize = 12.sp, fontWeight = FontWeight.Medium, fontFeatureSettings = TABULAR, color = Tokens.TextSecondary)
     /** §11: system monospace instead of JetBrains Mono (no new dependency). */
     val Technical = TextStyle(fontFamily = FontFamily.Monospace, fontSize = 11.sp, fontWeight = FontWeight.Normal, color = Tokens.TextSecondary)

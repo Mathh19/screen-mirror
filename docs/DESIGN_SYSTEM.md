@@ -488,3 +488,78 @@ UI de I-01, I-02, I-04, I-07, I-12 e I-20 ([ROADMAP](ROADMAP.md)). Só reaprovei
 | `UnlockHoldMs` · `UnlockHintMs` | 2 000ms · 3 000ms | Travar toque |
 | `AudioDelayMaxMs` · `AudioDelayStepMs` | 300 · 10 | Atraso do som |
 | `CopiedMs` | 2 000ms | Estado “Copiado” |
+
+---
+
+## 13. Recursos v0.4
+
+UI de I-14, I-08, I-09 e I-15 ([ROADMAP](ROADMAP.md)), com as regras RN-13..15 de [PRODUCT](PRODUCT.md). Só reaproveita §4 e §12; os tokens novos estão em §13.6.
+**Substitui §4.13:** OK em Gravar grava ou para; OK em Som silencia (§13.2); OK em Replay salva (§13.5); OK nos demais abre o painel.
+
+### 13.1 Onde fica cada coisa (§5)
+| Formato | Silenciar | Salvar replay (só com a chave ligada) | Gestos | Janela flutuante |
+|---|---|---|---|---|
+| Celular em pé | `RoundButton` 48dp no **canto superior direito**, espelhando o cadeado | Rodapé: Ajustes (borda esq.) · **Replay** · Gravar (centro) · Última (borda dir.). O Replay fica centrado no vão entre Ajustes e Gravar (8dp de cada lado) e o Gravar não sai do centro | Sim | Sim |
+| Celular deitado / tablet | Igual | Linha inferior direita: [timer] · [última] · Ajustes · **Replay** · Gravar | Sim | Sim |
+| TV | Bloco **Som** da barra | Bloco novo **Replay**, logo depois de Gravar | Não (sem toque) | Não (RN-14) |
+
+`ponytail:` o vão do rodapé em pé só cabe a partir de 360dp de largura (a base de §5). Se aparecer um aparelho de 320dp, o Replay sobe para a linha do timer.
+**Ordem de foco (teclado/D-pad):** cadeado → silenciar → [zoom] → rodapé, da esquerda para a direita.
+
+### 13.2 Silenciar (I-14) — overlay
+| Item | Especificação |
+|---|---|
+| Botão | `RoundButton` 48dp (`Touch`) na mesma linha do cadeado (§12.4), alinhado ao centro do pill. Aparece e some junto com os controles, e some também com o toque travado. Em `narrow`, ele ocupa a folga `Touch + Sm` que o pill já guarda à direita, e o zoom continua na linha de baixo (§12.2). Fora de `narrow`, o indicador de zoom passa para a esquerda dele (fim = `Touch + Sm`), fixo, sem pular quando os controles somem. |
+| Estados | **Com som:** ícone `volume_up`. **Silenciado:** ícone `volume_off` com a superfície de selecionado (§3.1: `violet` 20% + borda 1dp `violet`) por cima do `surface` 90%. **Desabilitado** (45%): quando não há som tocando (som desligado, placa sem som, sem permissão ou falha). |
+| Regra | Só zera a reprodução (RN-15): a gravação e o replay continuam com som. Funciona durante a gravação. Mexer no volume (slider ou gesto) tira o silêncio. Não é lembrado: o app sempre abre com som. |
+| Pill de status | **Silenciado ≠ desligado.** Silenciado: `volume_off` em `text` **com** as 3 barras de nível vivas (o som chega e vai para o arquivo). Desligado ou sem som: `volume_off` em `textSecondary`, sem barras (§4.1). |
+| Painel, SOM | Linha de estado (§7.4) sem ponto: “Silenciado. A gravação continua com som.” O medidor continua ativo. |
+| TV | OK no bloco Som silencia ou volta o som. O valor muda de `70%` para `Silenciado`, com o ícone `volume_off`. Com o som desligado (valor “Desligado”), OK abre o painel em SOM, como hoje. Volume e atraso ficam no painel. |
+| contentDescription | Botão: “Silenciar” / “Ativar som” (o rótulo muda, como no cadeado). Pill: “Som silenciado” / “Som da placa desligado”. |
+
+### 13.3 Gestos (I-08) — sobre o vídeo, só no toque
+| Item | Especificação |
+|---|---|
+| Quando valem | Só com zoom 1×, toque destravado e painel/folha fechados, e nunca na TV nem na janela flutuante (RN-15). O dedo precisa começar no vídeo (não num botão) e fora de `WindowInsets.systemGestures`, para não brigar com a cortina de notificações nem com o gesto de Voltar. |
+| Deslizar | Com 1 dedo, mais vertical que horizontal, depois do *touch slop*. **Metade esquerda = brilho, metade direita = volume.** Para cima aumenta. Percorrer `GestureFullSwipe` da altura vai de 0 a 100%. Um 2º dedo cancela o deslize e vira pinça (zoom). Não mostra nem esconde os controles. |
+| Indicador | `GlassCard` em pílula (raio 999) com 56dp de largura, no **centro da tela**. De cima para baixo: ícone (24), trilho vertical `GestureTrack` × `MeterHeight` com fundo `BarOff` e preenchimento em `gradientSignal` subindo de baixo, e o valor `70%` (Chip, tabular). Aparece no 1º movimento (`FadeInMs`), segue o dedo sem animação e some `GestureHintMs` depois de soltar (`FadeOutMs`). |
+| Brilho | Ícone de sol. Começa no brilho atual do sistema, com piso em `BrightnessMin` (aparece `1%`) para a tela nunca apagar. É o brilho da janela: vale só com o app aberto, não é lembrado e, ao sair do app, o do sistema volta. |
+| Volume | É o mesmo valor do slider de SOM (§4.9). Ícone `volume_up`, que vira `volume_off` em 0%. Tira o silêncio (§13.2). Sem som tocando, o indicador aparece a 45% com `volume_off` e `Sem som`, e nada muda. |
+| Toque duplo | Ajustar → Preencher; de Preencher, Esticar ou 1:1 → Ajustar. Aviso curto: `Pill` de 40dp no centro com o nome do modo (`Preencher` / `Ajustar`, Chip), que some em `GestureHintMs`. Muda o mesmo ajuste do painel (lembrado). Com zoom > 1×, o toque duplo continua voltando a 1× (§12.2). |
+| Acessibilidade | Todo gesto tem um equivalente: volume → slider de SOM; tamanho → TAMANHO DA IMAGEM (painel ou bloco Tela); brilho → brilho do sistema (de propósito, sem controle próprio). Com o TalkBack, os gestos não chegam ao app, mas tudo continua nos controles. O indicador e o aviso não recebem foco nem contentDescription, porque só repetem o gesto. |
+
+### 13.4 Janela flutuante (I-09) — picture-in-picture
+| Item | Especificação |
+|---|---|
+| Quando | Ao sair do app (Início ou Recentes) com a placa conectada e o vídeo na tela (RN-14). No estado vazio e no onboarding, o app sai normalmente. A janela tem a proporção da imagem (já girada), dentro do limite do Android (2,39:1). A entrada usa `sourceRectHint` = retângulo da imagem, para animar sem salto. |
+| Ao entrar | Fecham painel, folha e diálogos. O zoom volta a 1×. Somem controles, pill, avisos, guias, o indicador de gesto e a dica de destravar. Se o toque estava travado, ele continua travado na volta. |
+| Dentro | Só o vídeo, em **Ajustar** (a janela já tem a proporção certa). **Gravando:** ponto `red` de `LiveDot` pulsando (`PulseMs`) no canto superior esquerdo, com margem `Sm` e contorno de `ThumbnailStroke` em `bg` para aparecer sobre vídeo vermelho. Nada mais: nenhum texto é legível nesse tamanho. |
+| Placa desconectada | Só o anel parado de §4.11, centralizado, com `PipEmptyRingFraction` da altura e sem textos. Ao expandir, aparece o estado vazio normal. |
+| Ações (`RemoteAction`) | No máximo 2, nesta ordem: **Silenciar / Ativar som** (ícone `volume_off` / `volume_up`, conforme o estado) e **Salvar replay** (ícone de replay; só aparece com a chave ligada e fica desabilitado com o buffer vazio ou enquanto salva). Gravar e Parar ficam de fora: para isso, o usuário expande a janela. Expandir e Fechar já vêm do sistema. |
+| Retorno | O aviso de §4.2 não cabe na janela, então usa o `Toast` do sistema: “Replay salvo em Filmes/ScreenMirror”. Em caso de falha: “Não foi possível salvar o replay. Abra o app para ver o motivo.”, e o aviso de erro fica esperando no app até o ✕. Pouco espaço: a mesma mensagem de §13.5. |
+| Voltar ao app | Expandir volta com os controles ocultos (aparecem no 1º toque), em zoom 1× e com o tamanho de antes. Fechar a janela aplica RN-12. |
+| Textos | `RemoteAction` (título = contentDescription): “Silenciar” · “Ativar som” · “Salvar replay”. |
+
+### 13.5 Replay instantâneo (I-15) — painel (GRAVAÇÕES) e overlay
+| Item | Especificação |
+|---|---|
+| Chave | Em GRAVAÇÕES, abaixo da linha da pasta e antes de “Sobre a placa”: linha `Replay instantâneo` (Item) + a chave de §4.9 (mesmo molde de “Som da placa”, `Role.Switch`). Legenda: “Guarda os últimos instantes para você salvar depois. Gasta mais bateria e esquenta o aparelho.” Vem desligada (RN-13), é lembrada e fica liberada durante a gravação. |
+| Duração | Só com a chave ligada: 3 chips de escolha única (§4.7, rádio) em 3 colunas: `30 s` · `1 min` · `2 min`. Padrão `30 s`, lembrado. ← → entre os chips. |
+| Não cabe (RN-13) | Os chips que não cabem nos 128 MB ficam **desabilitados (45%)**, sem sumir, para a linha não pular ao trocar de qualidade. Abaixo deles, a legenda “Na qualidade atual, cabe até 1 min.” Se a escolhida não couber, vale a maior que cabe (esse chip aparece marcado), e a escolhida volta quando couber de novo. Se nenhuma couber, a chave fica desabilitada com “O replay não cabe na memória nesta qualidade.” **PO: RN-13 diz “só aparecem”; peço que aceite desabilitar em vez de esconder.** |
+| Botão | Círculo de 56dp (`SettingsButton`) com `surface` 90% + borda, como o Ajustes. No miolo, o ícone de replay (`IconSmall`) em cima do tempo `0:42` (`Type.RoundValue`). Na borda, um anel `RingStroke` em `gradientSignal` (o mesmo do destravar, §12.4) que enche conforme o buffer enche. Pressionado = §4.3. |
+| Estados | **Vazio** (logo depois de ligar, reconectar ou trocar a qualidade, que zera o buffer): `0:00`, anel vazio, desabilitado (45%). **Enchendo:** anel parcial, tempo subindo de 1 em 1 s. **Cheio:** anel completo, tempo parado na duração (`0:30` · `1:00` · `2:00`). **Salvando:** o anel vira um arco girando (`SpinMs`), o miolo fica a `SavingAlpha` e o botão não aceita toque (como Gravar, §4.4); o buffer continua enchendo por trás. Funciona igual durante uma gravação. Some junto com os controles e com o toque travado. |
+| Salvo | Aviso de sucesso (§4.2, verde, 4 s): “Replay salvo em Filmes/ScreenMirror” + **Abrir**. A miniatura da última gravação passa a mostrar o replay. |
+| Falhas | Pouco espaço (RN-08, amarelo, 4 s): “Pouco espaço livre. O replay precisa de pelo menos 500 MB.” Erro (vermelho, fica até o ✕): “Não foi possível salvar o replay” + linha técnica. |
+| TV | Bloco **Replay**, só com a chave ligada, entre Gravar e Qualidade: ícone de replay, rótulo REPLAY e valor `0:42` / `1:00` / `Salvando…`. OK salva. Vazio ou salvando, o bloco continua focável (o D-pad não pula), mas OK não faz nada. Com 6 blocos, `TvBlockMinWidth` = 104dp para caber em 720dp. |
+| contentDescription | Botão: “Salvar replay” + stateDescription “últimos 42 segundos” / “últimos 2 minutos” / “vazio” / “salvando”. Chave: “Replay instantâneo”. Chips: “30 segundos” · “1 minuto” · “2 minutos”. |
+
+### 13.6 Tokens novos e alterados (em `ui/Theme.kt`)
+| Token | Valor | Uso |
+|---|---|---|
+| `GestureTrack` | 96dp (espessura = `MeterHeight`) | Trilho vertical de brilho/volume |
+| `GestureFullSwipe` | 0,60 da altura | Deslize de 0 a 100%. É o ajuste de sensibilidade: calibrar no aparelho |
+| `GestureHintMs` | = `ZoomHintMs` (1 000ms) | Indicador de gesto e aviso Ajustar/Preencher |
+| `BrightnessMin` | 0,01 | Piso do brilho da janela |
+| `PipEmptyRingFraction` | 0,50 | Anel do estado vazio na janela flutuante |
+| `Type.RoundValue` | 12sp · Bold · tabular · `text` | Tempo dentro do botão de replay |
+| `TvBlockMinWidth` | 112 → **104dp** | Barra da TV com 6 blocos |

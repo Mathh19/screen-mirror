@@ -39,7 +39,7 @@ Usar qualquer aparelho Android com tela como **monitor HDMI portátil**: console
 | RN-10 | Uma placa por vez. |
 | RN-11 | Tela não apaga enquanto houver sinal. |
 | RN-12 | App em segundo plano libera a placa e finaliza a gravação salvando o arquivo (gravação em background = backlog, exige foreground service). |
-| RN-13 | Replay instantâneo (I-15) vem **desligado** (mantém o codificador ativo, gasta bateria). Ligado, guarda os últimos 30 s/1 min/2 min; só aparecem as durações que cabem no teto de **128 MB** de memória no bitrate do modo atual. "Salvar replay" gera um MP4 em Filmes/ScreenMirror como uma gravação, funciona também durante uma gravação, e tem as mesmas regras de espaço (RN-08). Trocar resolução/fps zera o buffer. |
+| RN-13 | Replay instantâneo (I-15) vem **desligado** (mantém o codificador ativo, gasta bateria). Ligado, guarda os últimos 30 s/1 min/2 min; as durações que não cabem no teto de **128 MB** de memória no bitrate do modo atual aparecem desabilitadas. "Salvar replay" gera um MP4 em Filmes/ScreenMirror como uma gravação, funciona também durante uma gravação, e tem as mesmas regras de espaço (RN-08). Trocar resolução/fps zera o buffer. |
 | RN-14 | Janela flutuante (I-09): ao sair do app com a placa conectada, ele entra em picture-in-picture. Vídeo, som, gravação e replay continuam; os controles somem. Fechar a janela aplica RN-12. Sem PiP na TV. |
 | RN-15 | Gestos (I-08) só valem com zoom 1× e toque destravado. Vertical na metade esquerda = brilho da janela do app; na direita = volume do app. Toque duplo alterna Ajustar ↔ Preencher. "Silenciar" (I-14) só zera a reprodução, sem desligar o som da gravação. |
 
