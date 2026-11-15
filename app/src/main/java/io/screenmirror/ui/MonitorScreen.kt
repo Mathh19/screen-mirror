@@ -44,6 +44,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.aspectRatio
@@ -885,7 +886,10 @@ private fun TvBar(
         // §13.5: only with the switch on; empty or saving it stays focusable (the D-pad doesn't jump), OK does nothing.
         if (s.replayActive) {
             val secs = s.replayBufferedSeconds.coerceIn(0, s.replaySeconds)
-            TvBlock("Replay", if (s.replaySaving) "Salvando…" else replayClock(secs), Modifier, onClick = { if (secs > 0 && !s.replaySaving) onSaveReplay() }) {
+            TvBlock(
+                "Replay", if (s.replaySaving) "Salvando…" else replayClock(secs), Modifier, onClick = { if (secs > 0 && !s.replaySaving) onSaveReplay() },
+                description = "Salvar replay", state = replayStateText(secs, s.replaySaving), // same as the touch button (§13.5)
+            ) {
                 BlockIcon(AppIcons.Replay)
             }
         }
@@ -907,30 +911,39 @@ private fun TvBar(
 @Composable
 private fun BlockIcon(icon: ImageVector) = Icon(icon, contentDescription = null, tint = Tokens.Text, modifier = Modifier.size(Tokens.Icon))
 
+/** Shares the bar's width (never pushed off it); [description]/[state] replace the merged label + value for TalkBack. */
 @Composable
-private fun TvBlock(
+private fun RowScope.TvBlock(
     label: String,
     value: String,
     modifier: Modifier,
     enabled: Boolean = true,
     onClick: () -> Unit,
+    description: String? = null,
+    state: String? = null,
     icon: @Composable () -> Unit,
 ) {
     val interaction = remember { MutableInteractionSource() }
     val shape = RoundedCornerShape(Tokens.RadiusCard)
+    val texts = if (description != null) Modifier.clearAndSetSemantics { } else Modifier
     Column(
         modifier
+            .weight(1f, fill = false)
             .defaultMinSize(minWidth = Tokens.TvBlockMinWidth, minHeight = Tokens.TvBlockMinHeight)
             .then(focusRing(interaction, shape))
             .clip(shape)
             .clickable(enabled = enabled, interactionSource = interaction, indication = null, role = Role.Button, onClick = onClick) // merges label + value
+            .semantics {
+                description?.let { contentDescription = it }
+                state?.let { stateDescription = it }
+            }
             .padding(horizontal = Tokens.Md, vertical = Tokens.Sm),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(Tokens.Xs),
     ) {
         icon()
-        Text(label.uppercase(), style = Type.BlockLabel, maxLines = 1)
-        Text(value, style = Type.BlockValue, maxLines = 1)
+        Text(label.uppercase(), style = Type.BlockLabel, maxLines = 1, modifier = texts)
+        Text(value, style = Type.BlockValue, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = texts)
     }
 }
 
