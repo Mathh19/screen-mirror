@@ -216,8 +216,10 @@ class MonitorController(private val context: Context, background: Int, private v
             return@work
         }
         ui { it.copy(modes = modes, card = card) }
-        startStream(mode, fps)
+        // BUG-06: video first, the encoder once the audio decision is known (it fixes the AAC track), not twice.
+        startStream(mode, fps, openEncoder = false)
         startAudioIfWanted()
+        syncRecorder() // no-op when startAudioIfWanted() already opened it
     }
 
     fun onDeviceDetached(device: UsbDevice) = work {
@@ -380,7 +382,8 @@ class MonitorController(private val context: Context, background: Int, private v
         startStream(mode, fps)
     }
 
-    private fun startStream(mode: VideoMode, requested: Int, fallback: Pair<VideoMode, Int>? = active) {
+    /** [openEncoder] = false leaves the replay encoder to the caller. */
+    private fun startStream(mode: VideoMode, requested: Int, fallback: Pair<VideoMode, Int>? = active, openEncoder: Boolean = true) {
         val cam = camera ?: return
         val fps = requested.takeIf { it in mode.fpsOptions } ?: mode.fpsOptions.firstOrNull() ?: return // RN-01
         active = null
@@ -394,7 +397,7 @@ class MonitorController(private val context: Context, background: Int, private v
             val previous = fallback?.takeIf { it != mode to fps }
             val detail = listOfNotNull("pedido ${mode.label} · $fps fps", e.message ?: UvcNative.lastError()).joinToString(" · ")
             if (previous != null) {
-                startStream(previous.first, previous.second, fallback = null)
+                startStream(previous.first, previous.second, fallback = null, openEncoder = openEncoder)
                 // BUG-02: if the fallback failed too it already disconnected with OPEN_FAILED.
                 if (active != null) ui { it.withNotice(Notice.MODE_FAILED, detail) }
             } else {
@@ -410,7 +413,7 @@ class MonitorController(private val context: Context, background: Int, private v
             val streaming = it.copy(connection = Connection.STREAMING, mode = mode, fps = fps, appliedFps = applied, measuredFps = 0)
             if (applied == fps) streaming else streaming.withNotice(Notice.FPS_ADJUSTED, "pedido $fps fps · placa aplicou $applied fps")
         }
-        syncRecorder()
+        if (openEncoder) syncRecorder()
     }
 
     private fun startAudioIfWanted() {
