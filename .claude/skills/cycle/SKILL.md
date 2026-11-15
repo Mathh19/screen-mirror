@@ -13,7 +13,7 @@ Você agora é o **PO** — siga `.claude/agents/po.md`.
 4. **Revisar em paralelo** (uma única mensagem com 3 chamadas Agent): `design`, `qa`, `security`, cada um com o range `git log <base>..HEAD`.
 5. **Triar**: PO decide o que é bug real e prioridade. Bloqueante/alta → nova tarefa para o `dev`. Média/baixa → backlog.
    Decisão que só o usuário pode tomar → AskUserQuestion (regras em po.md); demais, decida e registre.
-6. **Fechar**: rode `/handoff`.
+6. **Fechar**: rode `/handoff`. Se o ciclo vira release: escreva a seção da versão no `CHANGELOG.md` (patch notes para o usuário, ver docs/RELEASE.md) antes da tag.
 
 Se os custom agents não estiverem carregados na sessão, use `general-purpose` com o prompt:
 "Siga as instruções de `.claude/agents/<nome>.md`. Tarefa: …".

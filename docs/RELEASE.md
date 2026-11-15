@@ -24,6 +24,9 @@ Em *Settings › Secrets and variables › Actions › New repository secret*, c
 Os secrets só ficam disponíveis no workflow de release (tags), nunca em pull requests.
 
 ## Publicar uma versão
+**Patch notes são obrigatórias.** Antes da tag, acrescente no topo do [CHANGELOG.md](../CHANGELOG.md) a seção
+`## vX.Y.Z — AAAA-MM-DD` com "Novo" e "Corrigido", escrita para quem usa o app (sem termos técnicos).
+O workflow usa essa seção como texto da release e **falha** se ela não existir.
 ```bash
 git checkout main && git pull          # releases saem da main, depois do CI verde
 git tag v0.1.0
