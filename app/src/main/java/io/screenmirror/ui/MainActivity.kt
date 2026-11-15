@@ -103,7 +103,14 @@ class MainActivity : ComponentActivity() {
 
         onboarded = prefs.getBoolean(KEY_ONBOARDED, false)
         setContent { AppTheme(isTv()) { if (onboarded) MonitorScreen(controller, pip) else Onboarding(::finishOnboarding) } }
-        if (pipSupported) lifecycleScope.launch { snapshotFlow(::currentPipSpec).collect(::applyPip) }
+        if (pipSupported) {
+            lifecycleScope.launch { snapshotFlow(::currentPipSpec).collect(::applyPip) }
+            // BUG-05: the hint is in window pixels, so a rotation or resize needs it again (the spec itself didn't change).
+            window.decorView.addOnLayoutChangeListener { _, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom ->
+                val resized = right - left != oldRight - oldLeft || bottom - top != oldBottom - oldTop
+                if (resized && !pip) pipSpec?.let(::applyPip)
+            }
+        }
     }
 
     private fun isTv() = getSystemService(UiModeManager::class.java).currentModeType == Configuration.UI_MODE_TYPE_TELEVISION
