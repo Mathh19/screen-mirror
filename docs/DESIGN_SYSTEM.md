@@ -404,6 +404,10 @@ Ajustes · Fechar ajustes · Gravar · Parar gravação · Abrir última gravaç
 - **Girar/espelhar (§12.1):** a gravação usa a orientação do momento em que começou; como os chips ficam bloqueados durante a gravação, tela e arquivo nunca divergem.
 - **Atraso do som (§12.5):** subir o atraso dá um silêncio curto até o buffer encher; baixar descarta o som atrasado, sem tocar tudo acelerado. Desabilitado também quando a placa não envia som (`NO_DEVICE`), como o texto pede.
 - **Sobre a placa (§12.6):** a entrada só aparece com uma placa aberta (inclusive sem formato suportado, quando o relatório é mais útil). Sem nome legível, mostra “Placa de captura”. Toda linha YUY2 leva “sem compressão”, porque o diálogo já nomeia cada formato. A lista mostra até 48 linhas e depois “e mais {n}”; o relatório tem no máximo 4 000 caracteres (regra 4). Áudio UAC fora de 48 kHz/16 bit aparece com o sufixo “não suportado”; se só a entrada do sistema funciona (ex.: UAC2), mostra 48 kHz · estéreo. “Copiar relatório” ocupa a largura toda, com “Fechar” embaixo à direita, para caber em 360dp.
+- **Silenciar (§13.2):** fica na sessão (sobrevive a reconectar a placa) e só some ao fechar o app. Na TV, OK em Som só silencia com som tocando; nos outros casos (desligado, sem som, sem permissão) abre o painel.
+- **Gestos (§13.3):** o brilho parte do ajuste do sistema lido de forma linear (0–255); em aparelhos com curva própria o 1º movimento pode dar um pequeno salto. O brilho da janela é solto ao entrar na janela flutuante (para não valer para a tela inteira) e volta ao expandir. A largura de 56dp do indicador virou o token `GestureCard`.
+- **Janela flutuante (§13.4):** abrir a última gravação (“Abrir”) não conta como sair do app, então não abre a janela flutuante; vale RN-12, como antes. O `Toast` de sucesso ou de pouco espaço tira o aviso correspondente do app; o de erro continua esperando o ✕. O anel do estado vazio aparece sem o ícone do meio.
+- **Replay (§13.5):** enquanto salva, o anel fica congelado (não continua enchendo) e recomeça vazio depois (ADR-007). Salvar ocupa a thread do dispositivo por alguns segundos sem parar vídeo, gravação nem codificador; um toque em Gravar/Parar nesse meio tempo é aplicado logo depois. O chip marcado é a duração em uso. stateDescription em 60 s: “último minuto”.
 
 ---
 
@@ -557,6 +561,7 @@ UI de I-14, I-08, I-09 e I-15 ([ROADMAP](ROADMAP.md)), com as regras RN-13..15 d
 | Token | Valor | Uso |
 |---|---|---|
 | `GestureTrack` | 96dp (espessura = `MeterHeight`) | Trilho vertical de brilho/volume |
+| `GestureCard` | 56dp | Largura do indicador de gesto |
 | `GestureFullSwipe` | 0,60 da altura | Deslize de 0 a 100%. É o ajuste de sensibilidade: calibrar no aparelho |
 | `GestureHintMs` | = `ZoomHintMs` (1 000ms) | Indicador de gesto e aviso Ajustar/Preencher |
 | `BrightnessMin` | 0,01 | Piso do brilho da janela |
