@@ -110,6 +110,21 @@ fun swipeLevel(start: Float, dyPx: Float, heightPx: Float, fullSwipe: Float, flo
 /** I-08 double tap: Ajustar → Preencher; anything else back to Ajustar. */
 fun ScaleMode.doubleTapped() = if (this == ScaleMode.FIT) ScaleMode.FILL else ScaleMode.FIT
 
+/**
+ * I-09: picture-in-picture aspect ratio for a [width]×[height] image as (numerator, denominator), clamped to the
+ * 2.39:1 … 1:2.39 range Android accepts (it throws outside it). 16:9 when the size is unknown.
+ */
+fun pipAspect(width: Int, height: Int): Pair<Int, Int> = when {
+    width <= 0 || height <= 0 -> PIP_DEFAULT
+    width * PIP_LIMIT_DEN > height * PIP_LIMIT_NUM -> PIP_LIMIT_NUM.toInt() to PIP_LIMIT_DEN.toInt()
+    height * PIP_LIMIT_DEN > width * PIP_LIMIT_NUM -> PIP_LIMIT_DEN.toInt() to PIP_LIMIT_NUM.toInt()
+    else -> width to height
+}
+
+private const val PIP_LIMIT_NUM = 239L // 2.39:1
+private const val PIP_LIMIT_DEN = 100L
+private val PIP_DEFAULT = 16 to 9
+
 /** RN-03: saved mode if the device still offers it, else largest MJPEG (YUY2 only if no MJPEG) at its highest fps. */
 fun pickMode(modes: List<VideoMode>, saved: Settings): Pair<VideoMode, Int>? {
     // ponytail: Settings has no format, so a saved size offered in both formats reopens as MJPEG.

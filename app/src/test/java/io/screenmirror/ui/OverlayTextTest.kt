@@ -1,5 +1,6 @@
 package io.screenmirror.ui
 
+import io.screenmirror.app.Notice
 import io.screenmirror.domain.Guides
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -27,6 +28,12 @@ class OverlayTextTest {
         assertEquals(listOf(1 / 3f, 2 / 3f), guideLines(Guides.THIRDS))
         assertEquals(listOf(0.25f, 0.5f, 0.75f), guideLines(Guides.GRID))
         assertEquals(emptyList<Float>(), guideLines(Guides.SAFE_AREA))
+    }
+
+    @Test fun `I-09 only replay outcomes become a Toast in the floating window`() {
+        assertEquals("Replay salvo em Filmes/ScreenMirror", pipToast(Notice.REPLAY_SAVED))
+        assertEquals("Não foi possível salvar o replay. Abra o app para ver o motivo.", pipToast(Notice.REPLAY_FAILED))
+        assertEquals(null, pipToast(Notice.SIGNAL_LOST)) // waits for the app
     }
 
     @Test fun `sound meter steps`() {

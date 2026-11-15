@@ -16,7 +16,7 @@
 - **S-02** Tamanho máximo de quadro limitado (`MAX_FRAME_BYTES` = 16 MiB) independentemente do que a placa anuncia; quadro maior é descartado.
 - **S-03** Cabeçalho de payload UVC validado (`2 ≤ bHeaderLength ≤ len`), pacotes inválidos descartados.
 - **S-04** Código `unsafe` em Rust restrito ao módulo `usbfs` (ioctl), com comentário `SAFETY:` justificando cada bloco.
-- **S-05** `PendingIntent` de permissão USB: intent explícita (`setPackage`) + `FLAG_MUTABLE` só porque o sistema precisa preencher o extra; receiver `RECEIVER_NOT_EXPORTED`.
+- **S-05** `PendingIntent` de permissão USB: intent explícita (`setPackage`) + `FLAG_MUTABLE` só porque o sistema precisa preencher o extra; receiver `RECEIVER_NOT_EXPORTED`. Ações da janela flutuante (I-09): `PendingIntent` explícito com `FLAG_IMMUTABLE` para o mesmo receiver; elas só silenciam ou salvam o replay, sem dados no intent.
 - **S-06** Sem permissão `INTERNET` (RN-09). Permissões: `CAMERA` (o Android 9+ exige para dar acesso USB a dispositivos de vídeo) e `RECORD_AUDIO`, ambas pedidas em tempo de uso. `FOREGROUND_SERVICE` não usado.
 - **S-12** Chave de release fora do repositório (`keystore.properties` gitignored; no CI via secrets, só no workflow de tags, apagada ao fim do job). Backup obrigatório.
 - **S-11** `UsbDevice` vindo de extras de intent nunca é usado direto: resolve-se por `UsbManager.deviceList` (SEC-02). Receiver dinâmico protegido por permissão `signature` no API 29–32 (SEC-01).

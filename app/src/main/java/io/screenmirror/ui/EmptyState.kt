@@ -54,7 +54,7 @@ internal fun EmptyState(connection: Connection, margin: Dp) = Box(
             Connection.CONNECTING -> AppIcons.Videocam
             else -> AppIcons.Usb
         }
-        SignalRing(icon, spinning = connection == Connection.CONNECTING)
+        SignalRing(icon, spinning = connection == Connection.CONNECTING, Modifier.size(Tokens.EmptyRing))
         Text(title, style = Type.Title, textAlign = TextAlign.Center)
         Text(body, style = Type.Body.copy(color = Tokens.TextSecondary), textAlign = TextAlign.Center)
         ConnectionLine(litPieces(connection))

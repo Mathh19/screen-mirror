@@ -9,6 +9,7 @@ import android.os.SystemClock
 import android.view.SurfaceHolder
 import android.view.SurfaceView
 import android.view.WindowManager
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
@@ -45,6 +46,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -118,6 +120,7 @@ import io.screenmirror.app.NoticeItem
 import io.screenmirror.app.UiState
 import io.screenmirror.domain.Bounds
 import io.screenmirror.domain.Guides
+import io.screenmirror.domain.ScaleMode
 import io.screenmirror.domain.SignalHealth
 import io.screenmirror.domain.VideoFormat
 import io.screenmirror.domain.Zoom
@@ -139,8 +142,9 @@ import kotlinx.coroutines.launch
 /** Index of the "Ajustes" block in the TV bar; also where focus returns by default. */
 private const val TV_SETTINGS_BLOCK = 4
 
+/** [pip]: the activity is a picture-in-picture window (I-09): video only. */
 @Composable
-fun MonitorScreen(c: MonitorController) {
+fun MonitorScreen(c: MonitorController, pip: Boolean) {
     val s = c.state
     val tv = LocalTv.current
     val context = LocalContext.current
@@ -161,7 +165,10 @@ fun MonitorScreen(c: MonitorController) {
     var resetJob by remember { mutableStateOf<Job?>(null) }
     LaunchedEffect(s.mode, s.scale, streaming) { resetJob?.cancel(); zoom = Zoom() }
     LaunchedEffect(zoomHintAt) { if (zoomHintAt > 0) { zoomHint = true; delay(Tokens.ZoomHintMs); zoomHint = false } }
-    SideEffect { c.renderer.zoom = zoom }
+    SideEffect {
+        c.renderer.zoom = zoom
+        c.renderer.scale = if (pip) ScaleMode.FIT else s.scale // §13.4: the window already has the image's ratio
+    }
     val resetZoom = {
         val from = zoom
         resetJob?.cancel()
@@ -199,9 +206,9 @@ fun MonitorScreen(c: MonitorController) {
     val unlock = { locked = false; unlockHintAt = 0L; unlockHint = false; overlay = true; touch() }
     // I-08: window brightness only, never remembered (null = the system's); the system value is back once the app leaves.
     var brightness by remember { mutableStateOf<Float?>(null) }
-    LaunchedEffect(brightness) {
+    LaunchedEffect(brightness, pip) { // a floating window must not hold the whole screen's brightness
         val window = (context as? Activity)?.window ?: return@LaunchedEffect
-        window.attributes = window.attributes.apply { screenBrightness = brightness ?: WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE }
+        window.attributes = window.attributes.apply { screenBrightness = brightness?.takeIf { !pip } ?: WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE }
     }
     var swipeHint by remember { mutableStateOf(SwipeHint(brightness = false, 0f, enabled = true)) }
     var swipeShown by remember { mutableStateOf(false) }
@@ -212,6 +219,24 @@ fun MonitorScreen(c: MonitorController) {
     LaunchedEffect(scaleHintAt) { if (scaleHintAt > 0) { scaleHint = true; delay(Tokens.GestureHintMs); scaleHint = false } }
     val presets = remember(s.modes) { presets(s.modes) }
     val preset = presets.firstOrNull { it.mode == s.mode && it.fps == s.fps }
+    // §13.4: entering PiP closes everything and goes back to 1×; it comes back with the controls hidden, lock kept.
+    var toastedUpTo by remember { mutableLongStateOf(0L) }
+    LaunchedEffect(pip) {
+        if (!pip) return@LaunchedEffect
+        panel = false; overlay = false; resetJob?.cancel(); zoom = Zoom()
+        unlockHintAt = 0L; unlockHint = false; swipeShown = false; scaleHint = false; zoomHint = false
+        toastedUpTo = SystemClock.elapsedRealtimeNanos() // NoticeItem ids are creation times
+    }
+    // §13.4: notices don't fit the window, so replay outcomes become a system Toast; an error still waits in the app.
+    LaunchedEffect(pip, s.notices) {
+        if (!pip) return@LaunchedEffect
+        s.notices.filter { it.id > toastedUpTo }.forEach { item ->
+            val text = pipToast(item.notice) ?: return@forEach
+            Toast.makeText(context, text, Toast.LENGTH_SHORT).show()
+            if (!item.notice.isError) c.dismissNotice(item.id)
+        }
+        s.notices.maxOfOrNull { it.id }?.let { toastedUpTo = maxOf(toastedUpTo, it) }
+    }
 
     BoxWithConstraints(
         Modifier
@@ -232,15 +257,25 @@ fun MonitorScreen(c: MonitorController) {
         val image = s.mode?.takeIf { streaming }?.let { scaleBounds(s.scale, it.width, it.height, viewW, viewH) }
         // BUG-01: rotating the screen (configChanges keeps this composition) resizes the view; pull the pan back inside.
         LaunchedEffect(viewW, viewH) { image?.let { zoom = zoom.clamped(viewW, viewH, it, Tokens.ZoomMax) } }
-        val zoomable = image != null && !tv && !panel && !locked
+        val zoomable = image != null && !tv && !panel && !locked && !pip
         val zoomed = zoom.scale > 1f
         // §13.3 / RN-15: swipes and the Ajustar↔Preencher double tap only at 1×, unlocked, with nothing open, never on TV.
-        val gestures = image != null && !tv && !panel && !locked && !zoomed
+        val gestures = zoomable && !zoomed
         val edges = WindowInsets.systemGestures
         val density = LocalDensity.current
         val direction = LocalLayoutDirection.current
         val edgeInsets = IntRect(edges.getLeft(density, direction), edges.getTop(density), edges.getRight(density, direction), edges.getBottom(density))
         VideoSurface(c.renderer)
+        if (pip) {
+            // §13.4: nothing is readable at this size; only the recording dot, or the still ring without a card.
+            if (!streaming) SignalRing(null, spinning = false, Modifier.align(Alignment.Center).fillMaxHeight(Tokens.PipEmptyRingFraction).aspectRatio(1f))
+            else if (s.recording) {
+                Box(Modifier.align(Alignment.TopStart).padding(Tokens.Sm).border(Tokens.ThumbnailStroke, Tokens.Bg, CircleShape).padding(Tokens.ThumbnailStroke)) {
+                    PulsingDot(Tokens.Red, pulsing = true)
+                }
+            }
+            return@BoxWithConstraints
+        }
         // Tap = controls (waits for a possible double tap: zoom reset or Ajustar↔Preencher, §12.2/§13.3); drags = swipe or
         // zoom. The drag detector comes after the tap one, so it consumes a drag before the tap detector could take it as a tap.
         Box(
@@ -419,9 +454,20 @@ fun MonitorScreen(c: MonitorController) {
         }
     }
 }
-/** §4.5: hands the saved file to the gallery/player. Our own MediaStore Uri, read grant only. */
+/** §13.4 Toast text for the notices a PiP action can cause; null = waits for the app. */
+internal fun pipToast(notice: Notice): String? = when (notice) {
+    Notice.REPLAY_SAVED -> "Replay salvo em Filmes/ScreenMirror"
+    Notice.REPLAY_FAILED -> "Não foi possível salvar o replay. Abra o app para ver o motivo."
+    else -> null
+}
+
+/**
+ * §4.5: hands the saved file to the gallery/player. Our own MediaStore Uri, read grant only.
+ * NO_USER_ACTION: opening the player is not "leaving the app", so it doesn't float the video (RN-14).
+ */
 private fun openVideo(context: Context, uri: Uri) {
-    val intent = Intent(Intent.ACTION_VIEW).setDataAndType(uri, "video/mp4").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    val intent = Intent(Intent.ACTION_VIEW).setDataAndType(uri, "video/mp4")
+        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NO_USER_ACTION)
     try { context.startActivity(intent) } catch (e: ActivityNotFoundException) { } // no player installed: nothing to do
 }
 

@@ -361,9 +361,9 @@ fun PulsingDot(color: Color, pulsing: Boolean) {
     Box(Modifier.size(Tokens.LiveDot).alpha(alpha).clip(CircleShape).background(color))
 }
 
-/** §4.11 brand ring (gradient, soft glow) with a centered icon. Only the ring spins while busy. */
+/** §4.11 brand ring (gradient, soft glow) with an optional centered icon. Only the ring spins while busy. */
 @Composable
-fun SignalRing(icon: ImageVector, spinning: Boolean) = Box(Modifier.size(Tokens.EmptyRing), contentAlignment = Alignment.Center) {
+fun SignalRing(icon: ImageVector?, spinning: Boolean, modifier: Modifier) = Box(modifier, contentAlignment = Alignment.Center) {
     val rotation = if (spinning) spinDegrees() else 0f
     val brush = Brush.sweepGradient(listOf(Tokens.Violet, Tokens.Mint, Tokens.Violet))
     Canvas(Modifier.matchParentSize().rotate(rotation)) { // decorative: no semantics
@@ -372,7 +372,7 @@ fun SignalRing(icon: ImageVector, spinning: Boolean) = Box(Modifier.size(Tokens.
         drawCircle(brush, radius, alpha = Tokens.GlowAlpha, style = Stroke(stroke * Tokens.GlowWidthFactor))
         drawCircle(brush, radius, style = Stroke(stroke))
     }
-    Icon(icon, contentDescription = null, tint = Tokens.Text, modifier = Modifier.size(Tokens.EmptyRingIcon))
+    icon?.let { Icon(it, contentDescription = null, tint = Tokens.Text, modifier = Modifier.size(Tokens.EmptyRingIcon)) }
 }
 
 /** Main call to action (onboarding "Continuar"): violetStrong, white text, 56dp, fully rounded. [icon] leads in mint (§12.6 ✓). */
