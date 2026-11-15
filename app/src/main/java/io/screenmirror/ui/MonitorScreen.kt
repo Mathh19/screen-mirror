@@ -1,5 +1,6 @@
 package io.screenmirror.ui
 
+import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
@@ -7,6 +8,7 @@ import android.net.Uri
 import android.os.SystemClock
 import android.view.SurfaceHolder
 import android.view.SurfaceView
+import android.view.WindowManager
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
@@ -32,7 +34,9 @@ import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.gestures.calculateCentroid
+import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -49,6 +53,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.systemGestures
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
@@ -87,9 +92,16 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerInputScope
+import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -110,10 +122,13 @@ import io.screenmirror.domain.SignalHealth
 import io.screenmirror.domain.VideoFormat
 import io.screenmirror.domain.Zoom
 import io.screenmirror.domain.scaleBounds
+import io.screenmirror.domain.doubleTapped
 import io.screenmirror.domain.signalHealth
+import io.screenmirror.domain.swipeLevel
 import io.screenmirror.media.AudioMonitor
 import io.screenmirror.media.FrameRenderer
 import java.util.Locale
+import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -182,6 +197,19 @@ fun MonitorScreen(c: MonitorController) {
     LaunchedEffect(unlockHintAt) { if (unlockHintAt > 0) { unlockHint = true; delay(Tokens.UnlockHintMs); unlockHint = false } }
     val lock = { locked = true; overlay = false; panel = false; c.showNotice(Notice.TOUCH_LOCKED) }
     val unlock = { locked = false; unlockHintAt = 0L; unlockHint = false; overlay = true; touch() }
+    // I-08: window brightness only, never remembered (null = the system's); the system value is back once the app leaves.
+    var brightness by remember { mutableStateOf<Float?>(null) }
+    LaunchedEffect(brightness) {
+        val window = (context as? Activity)?.window ?: return@LaunchedEffect
+        window.attributes = window.attributes.apply { screenBrightness = brightness ?: WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE }
+    }
+    var swipeHint by remember { mutableStateOf(SwipeHint(brightness = false, 0f, enabled = true)) }
+    var swipeShown by remember { mutableStateOf(false) }
+    var swipeEndAt by remember { mutableLongStateOf(0L) }
+    LaunchedEffect(swipeEndAt) { if (swipeEndAt > 0) { delay(Tokens.GestureHintMs); swipeShown = false } }
+    var scaleHintAt by remember { mutableLongStateOf(0L) }
+    var scaleHint by remember { mutableStateOf(false) }
+    LaunchedEffect(scaleHintAt) { if (scaleHintAt > 0) { scaleHint = true; delay(Tokens.GestureHintMs); scaleHint = false } }
     val presets = remember(s.modes) { presets(s.modes) }
     val preset = presets.firstOrNull { it.mode == s.mode && it.fps == s.fps }
 
@@ -206,26 +234,67 @@ fun MonitorScreen(c: MonitorController) {
         LaunchedEffect(viewW, viewH) { image?.let { zoom = zoom.clamped(viewW, viewH, it, Tokens.ZoomMax) } }
         val zoomable = image != null && !tv && !panel && !locked
         val zoomed = zoom.scale > 1f
+        // §13.3 / RN-15: swipes and the Ajustar↔Preencher double tap only at 1×, unlocked, with nothing open, never on TV.
+        val gestures = image != null && !tv && !panel && !locked && !zoomed
+        val edges = WindowInsets.systemGestures
+        val density = LocalDensity.current
+        val direction = LocalLayoutDirection.current
+        val edgeInsets = IntRect(edges.getLeft(density, direction), edges.getTop(density), edges.getRight(density, direction), edges.getBottom(density))
         VideoSurface(c.renderer)
-        // Tap = controls (§12.2: waits for a possible double tap only while zoomed); pinch/drag = zoom. The transform
-        // detector comes after the tap one, so it consumes a pinch before the tap detector could take it as a tap.
+        // Tap = controls (waits for a possible double tap: zoom reset or Ajustar↔Preencher, §12.2/§13.3); drags = swipe or
+        // zoom. The drag detector comes after the tap one, so it consumes a drag before the tap detector could take it as a tap.
         Box(
             Modifier
                 .fillMaxSize()
-                .pointerInput(zoomed) {
-                    detectTapGestures(onDoubleTap = if (zoomed) { _ -> resetZoom() } else null) { overlay = !overlay; if (!overlay) panel = false }
-                }
-                .pointerInput(zoomable, image) {
-                    if (!zoomable || image == null) return@pointerInput
-                    detectTransformGestures { centroid, pan, factor, _ ->
-                        resetJob?.cancel()
-                        zoom = zoom.pinched(factor, centroid.x, centroid.y, pan.x, pan.y, viewW, viewH, image, Tokens.ZoomMax)
-                        if (factor != 1f) zoomHintAt = SystemClock.elapsedRealtime()
+                .pointerInput(zoomed, gestures) {
+                    val doubleTap: ((Offset) -> Unit)? = when {
+                        zoomed -> { _ -> resetZoom() }
+                        gestures -> { _ -> c.setScale(c.state.scale.doubleTapped()); scaleHintAt = SystemClock.elapsedRealtime() }
+                        else -> null
                     }
+                    detectTapGestures(onDoubleTap = doubleTap) { overlay = !overlay; if (!overlay) panel = false }
+                }
+                .pointerInput(zoomable, gestures, image, edgeInsets) {
+                    if (image == null || (!zoomable && !gestures)) return@pointerInput
+                    var brightSide = false
+                    var startLevel = 0f
+                    videoDrags(
+                        // Not from a system gesture edge: the notification shade and Back keep working.
+                        canSwipeAt = { p ->
+                            gestures && p.x > edgeInsets.left && p.x < size.width - edgeInsets.right &&
+                                p.y > edgeInsets.top && p.y < size.height - edgeInsets.bottom
+                        },
+                        onSwipeStart = { p ->
+                            brightSide = p.x < size.width / 2
+                            startLevel = if (brightSide) brightness ?: systemBrightness(context) else c.state.volume
+                            swipeEndAt = 0L
+                        },
+                        onSwipe = { dy ->
+                            val floor = if (brightSide) Tokens.BrightnessMin else 0f
+                            val level = swipeLevel(startLevel, dy, size.height.toFloat(), Tokens.GestureFullSwipe, floor)
+                            swipeHint = when {
+                                brightSide -> SwipeHint(brightness = true, level, enabled = true).also { brightness = level }
+                                c.state.soundPlaying -> SwipeHint(brightness = false, level, enabled = true).also { c.setVolume(level) }
+                                else -> SwipeHint(brightness = false, c.state.volume, enabled = false) // no sound: nothing changes
+                            }
+                            swipeShown = true
+                        },
+                        onSwipeEnd = { swipeEndAt = SystemClock.elapsedRealtime() },
+                        onTransform = if (!zoomable) null else { centroid, pan, factor ->
+                            resetJob?.cancel()
+                            zoom = zoom.pinched(factor, centroid.x, centroid.y, pan.x, pan.y, viewW, viewH, image, Tokens.ZoomMax)
+                            if (factor != 1f) zoomHintAt = SystemClock.elapsedRealtime()
+                        },
+                    )
                 },
         )
         if (image != null && s.guides != Guides.NONE) GuidesOverlay(s.guides, image, zoom)
         if (!streaming) EmptyState(s.connection, margin)
+        // §13.3: centered, no focus or description (they only echo the gesture).
+        AnimatedVisibility(swipeShown, Modifier.align(Alignment.Center), enter = enter, exit = exit) { SwipeIndicator(swipeHint) }
+        AnimatedVisibility(scaleHint && !swipeShown, Modifier.align(Alignment.Center), enter = enter, exit = exit) {
+            Pill(Modifier.clearAndSetSemantics { }) { Text(scaleLabel(s.scale), style = Type.Chip, maxLines = 1) }
+        }
 
         // §3.1: phone footer sits on a 60 % → 0 black scrim.
         AnimatedVisibility(controls && compact && !panel, Modifier.align(Alignment.BottomCenter), enter = enter, exit = exit) {
@@ -406,6 +475,93 @@ private fun GuidesOverlay(guides: Guides, image: Bounds, zoom: Zoom) = Canvas(Mo
             widths.forEach { (color, width) -> drawRect(color, Offset(left, top) + inset, area, style = Stroke(width, pathEffect = effect)) }
         }
     }
+}
+
+private enum class Drag { UNDECIDED, SWIPE, TRANSFORM }
+
+/**
+ * One finger stream for §13.3 swipes and §12.2 zoom: past the touch slop, a mostly vertical 1-finger drag that
+ * [canSwipeAt] allows is a swipe ([onSwipe] gets the y travel since it started); anything else is the transform. A 2nd
+ * finger ends a swipe and turns it into a pinch. Both consume, so a drag is never a tap.
+ */
+private suspend fun PointerInputScope.videoDrags(
+    canSwipeAt: (Offset) -> Boolean,
+    onSwipeStart: (Offset) -> Unit,
+    onSwipe: (dy: Float) -> Unit,
+    onSwipeEnd: () -> Unit,
+    onTransform: ((centroid: Offset, pan: Offset, factor: Float) -> Unit)?,
+) = awaitEachGesture {
+    val down = awaitFirstDown(requireUnconsumed = false)
+    val swipeable = canSwipeAt(down.position)
+    var drag = Drag.UNDECIDED
+    var moved = Offset.Zero
+    var originY = 0f
+    do {
+        val event = awaitPointerEvent()
+        if (event.changes.any { it.isConsumed }) break
+        if (event.changes.count { it.pressed } > 1 && drag != Drag.TRANSFORM) {
+            if (drag == Drag.SWIPE) onSwipeEnd()
+            drag = Drag.TRANSFORM
+        }
+        val finger = event.changes.firstOrNull { it.id == down.id }
+        if (drag == Drag.UNDECIDED) {
+            moved += event.calculatePan()
+            if (moved.getDistance() > viewConfiguration.touchSlop) {
+                val vertical = swipeable && finger != null && abs(moved.y) > abs(moved.x)
+                drag = if (vertical) Drag.SWIPE else Drag.TRANSFORM
+                if (vertical && finger != null) { originY = finger.position.y; onSwipeStart(down.position) }
+            }
+        }
+        when (drag) {
+            Drag.SWIPE -> finger?.let { onSwipe(it.position.y - originY) }
+            Drag.TRANSFORM -> onTransform?.let { transform ->
+                val factor = event.calculateZoom()
+                val pan = event.calculatePan()
+                if (factor != 1f || pan != Offset.Zero) transform(event.calculateCentroid(useCurrent = false), pan, factor)
+            }
+            Drag.UNDECIDED -> Unit
+        }
+        if (drag != Drag.UNDECIDED) event.changes.forEach { if (it.positionChanged()) it.consume() }
+    } while (event.changes.any { it.pressed })
+    if (drag == Drag.SWIPE) onSwipeEnd()
+}
+
+// ponytail: linear read of a 0..255 setting that many phones map through a gamma curve, so the 1st move may jump a
+// little; the real curve needs hidden APIs.
+/** §13.3 start point: the system brightness setting as 0..1. */
+private fun systemBrightness(context: Context): Float =
+    android.provider.Settings.System.getInt(context.contentResolver, android.provider.Settings.System.SCREEN_BRIGHTNESS, MAX_BRIGHTNESS) /
+        MAX_BRIGHTNESS.toFloat()
+
+private const val MAX_BRIGHTNESS = 255
+
+private data class SwipeHint(val brightness: Boolean, val level: Float, val enabled: Boolean)
+
+/** §13.3: 56dp pill with icon, a vertical gradient bar filling from the bottom and the value; 45 % with no sound. */
+@Composable
+private fun SwipeIndicator(h: SwipeHint) = Column(
+    Modifier
+        .width(Tokens.GestureCard)
+        .alpha(if (h.enabled) 1f else Tokens.DisabledAlpha)
+        .clip(CircleShape)
+        .background(Tokens.SurfacePanel)
+        .border(Tokens.Stroke, Tokens.Border, CircleShape)
+        .clearAndSetSemantics { }
+        .padding(vertical = Tokens.Lg),
+    horizontalAlignment = Alignment.CenterHorizontally,
+    verticalArrangement = Arrangement.spacedBy(Tokens.Sm),
+) {
+    val icon = when {
+        h.brightness -> AppIcons.Brightness
+        !h.enabled || h.level <= 0f -> AppIcons.VolumeOff
+        else -> AppIcons.VolumeUp
+    }
+    Icon(icon, contentDescription = null, tint = Tokens.Text, modifier = Modifier.size(Tokens.Icon))
+    Box(Modifier.size(Tokens.MeterHeight, Tokens.GestureTrack).clip(CircleShape).background(Tokens.BarOff), contentAlignment = Alignment.BottomCenter) {
+        Box(Modifier.fillMaxWidth().fillMaxHeight(h.level.coerceIn(0f, 1f)).background(Tokens.GradientSignal))
+    }
+    val value = if (h.enabled) "${(h.level * PERCENT).roundToInt()}%" else "Sem som"
+    Text(value, style = Type.Chip, textAlign = TextAlign.Center, maxLines = 2)
 }
 
 /** §12.4: "hold the lock for 2 s" card shown on any touch while locked. */

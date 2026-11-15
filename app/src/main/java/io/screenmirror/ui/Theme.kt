@@ -192,6 +192,7 @@ object Tokens {
 
     // §13 v0.4 features
     val GestureTrack = 96.dp // I-08 vertical brightness/volume bar; thickness = MeterHeight
+    val GestureCard = 56.dp // I-08 indicator pill width
     /** Fraction of the view height a swipe covers to go 0 → 100 %. Calibration knob: tune on the device. */
     const val GestureFullSwipe = 0.60f
     const val GestureHintMs = ZoomHintMs // gesture bar and the Ajustar/Preencher pill fade after release

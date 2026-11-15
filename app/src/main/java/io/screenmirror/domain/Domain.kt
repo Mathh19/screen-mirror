@@ -98,6 +98,18 @@ data class Zoom(val scale: Float = 1f, val panX: Float = 0f, val panY: Float = 0
     }
 }
 
+/**
+ * I-08 vertical swipe: the level ([floor]..1) after a drag of [dyPx] (negative = up = more) from [start], where
+ * [fullSwipe] of [heightPx] covers the whole 0..1 range.
+ */
+fun swipeLevel(start: Float, dyPx: Float, heightPx: Float, fullSwipe: Float, floor: Float = 0f): Float {
+    if (heightPx <= 0f || fullSwipe <= 0f) return start.coerceIn(floor, 1f)
+    return (start - dyPx / (heightPx * fullSwipe)).coerceIn(floor, 1f)
+}
+
+/** I-08 double tap: Ajustar → Preencher; anything else back to Ajustar. */
+fun ScaleMode.doubleTapped() = if (this == ScaleMode.FIT) ScaleMode.FILL else ScaleMode.FIT
+
 /** RN-03: saved mode if the device still offers it, else largest MJPEG (YUY2 only if no MJPEG) at its highest fps. */
 fun pickMode(modes: List<VideoMode>, saved: Settings): Pair<VideoMode, Int>? {
     // ponytail: Settings has no format, so a saved size offered in both formats reopens as MJPEG.
