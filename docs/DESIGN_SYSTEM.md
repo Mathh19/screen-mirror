@@ -508,7 +508,9 @@ UI de I-14, I-08, I-09 e I-15 ([ROADMAP](ROADMAP.md)), com as regras RN-13..15 d
 | TV | Bloco **Som** da barra | Bloco novo **Replay**, logo depois de Gravar | Não (sem toque) | Não (RN-14) |
 
 `ponytail:` o vão do rodapé em pé só cabe a partir de 360dp de largura (a base de §5). Se aparecer um aparelho de 320dp, o Replay sobe para a linha do timer.
-**Ordem de foco (teclado/D-pad):** cadeado → silenciar → [zoom] → rodapé, da esquerda para a direita.
+**Ordem de foco (teclado/D-pad):** cadeado → silenciar → [zoom] → rodapé, da esquerda para a direita (o zoom é composto depois do Silenciar).
+**`narrow`** = largura que sobra ao lado do painel **menos os insets horizontais de `safeDrawing`** (recorte, barras) abaixo de `NarrowControlsBreakpoint` (640dp). Em `narrow` **com o painel aberto**, a linha inferior mostra só **Replay** e **Gravar**: Ajustes e Última saem (o painel tem o próprio Fechar; o timer continua acima). Em `narrow` com fonte do sistema acima de `PillFpsMaxFontScale` (1,15×), o pill mostra só `1080p`, sem o `· 60`.
+**Barra da TV:** cada bloco divide a largura (`weight(1f, fill = false)`, nunca empurrado para fora) e o valor corta com reticências. O bloco Replay tem contentDescription “Salvar replay” + stateDescription do botão (§13.5).
 
 ### 13.2 Silenciar (I-14) — overlay
 | Item | Especificação |
@@ -539,7 +541,7 @@ UI de I-14, I-08, I-09 e I-15 ([ROADMAP](ROADMAP.md)), com as regras RN-13..15 d
 | Ao entrar | Fecham painel, folha e diálogos. O zoom volta a 1×. Somem controles, pill, avisos, guias, o indicador de gesto e a dica de destravar. Se o toque estava travado, ele continua travado na volta. |
 | Dentro | Só o vídeo, em **Ajustar** (a janela já tem a proporção certa). **Gravando:** ponto `red` de `LiveDot` pulsando (`PulseMs`) no canto superior esquerdo, com margem `Sm` e contorno de `ThumbnailStroke` em `bg` para aparecer sobre vídeo vermelho. Nada mais: nenhum texto é legível nesse tamanho. |
 | Placa desconectada | Só o anel parado de §4.11, centralizado, com `PipEmptyRingFraction` da altura e sem textos. Ao expandir, aparece o estado vazio normal. |
-| Ações (`RemoteAction`) | No máximo 2, nesta ordem: **Silenciar / Ativar som** (ícone `volume_off` / `volume_up`, conforme o estado) e **Salvar replay** (ícone de replay; só aparece com a chave ligada e fica desabilitado com o buffer vazio ou enquanto salva). Gravar e Parar ficam de fora: para isso, o usuário expande a janela. Expandir e Fechar já vêm do sistema. |
+| Ações (`RemoteAction`) | No máximo 2, nesta ordem: **Silenciar / Ativar som** (o ícone mostra a **ação**, não o estado: `volume_off` em Silenciar, `volume_up` em Ativar som) e **Salvar replay** (ícone de replay; só aparece com a chave ligada e fica desabilitado com o buffer vazio ou enquanto salva). Gravar e Parar ficam de fora: para isso, o usuário expande a janela. Expandir e Fechar já vêm do sistema. |
 | Retorno | O aviso de §4.2 não cabe na janela, então usa o `Toast` do sistema: “Replay salvo em Filmes/ScreenMirror”. Em caso de falha: “Não foi possível salvar o replay. Abra o app para ver o motivo.”, e o aviso de erro fica esperando no app até o ✕. Pouco espaço: a mesma mensagem de §13.5. |
 | Voltar ao app | Expandir volta com os controles ocultos (aparecem no 1º toque), em zoom 1× e com o tamanho de antes. Fechar a janela aplica RN-12. |
 | Textos | `RemoteAction` (título = contentDescription): “Silenciar” · “Ativar som” · “Salvar replay”. |
@@ -568,3 +570,5 @@ UI de I-14, I-08, I-09 e I-15 ([ROADMAP](ROADMAP.md)), com as regras RN-13..15 d
 | `PipEmptyRingFraction` | 0,50 | Anel do estado vazio na janela flutuante |
 | `Type.RoundValue` | 12sp · Bold · tabular · `text` | Tempo dentro do botão de replay |
 | `TvBlockMinWidth` | 112 → **104dp** | Barra da TV com 6 blocos |
+| `NarrowControlsBreakpoint` | 480 → **640dp** (descontados os insets horizontais) | Layout `narrow` dos controles (§13.1) |
+| `PillFpsMaxFontScale` | 1,15 | Acima disso, em `narrow`, o pill omite o `· 60` |
