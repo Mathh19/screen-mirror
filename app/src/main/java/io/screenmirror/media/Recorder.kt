@@ -170,8 +170,8 @@ class Recorder(
     fun stopRecording(): Uri? = synchronized(muxerLock) { file.also { file = null } }?.finish(context, keep = true)
 
     /**
-     * RN-13: writes the replay ring to a new MP4, then empties it (it refills from the next keyframe).
-     * Throws when there is nothing buffered or the file can't be written.
+     * RN-13: writes the replay ring to a new MP4. The ring keeps its content (BUG-02) and goes on from the next
+     * keyframe, which is asked for right away. Throws when there is nothing buffered or the file can't be written.
      */
     fun saveReplay(): Uri {
         val ring = checkNotNull(replay) { "replay off" }
@@ -184,7 +184,8 @@ class Recorder(
             written.getOrThrow()
             return uri ?: throw IOException("replay vazio")
         } finally {
-            ring.clear()
+            ring.resume()
+            runCatching { requestKeyframe() }
         }
     }
 
@@ -250,9 +251,10 @@ class Recorder(
         val a = audioFormat
         if (withAudio && a == null) return
         f.start(v, a)
-        // The file waits for a keyframe; ask for one now instead of up to a GOP later.
-        video.setParameters(Bundle().apply { putInt(MediaCodec.PARAMETER_KEY_REQUEST_SYNC_FRAME, 0) })
+        requestKeyframe() // the file waits for a keyframe; ask for one now instead of up to a GOP later
     }
+
+    private fun requestKeyframe() = video.setParameters(Bundle().apply { putInt(MediaCodec.PARAMETER_KEY_REQUEST_SYNC_FRAME, 0) })
 
     /** One MP4 in MediaStore, pending until [finish]. */
     private class Mp4File(private val uri: Uri, private val pfd: ParcelFileDescriptor) {

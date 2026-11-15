@@ -333,7 +333,7 @@ class MonitorController(private val context: Context, background: Int, private v
      * RN-13: writes the buffer to Movies/ScreenMirror, also while recording; same space rule as a recording (RN-08).
      * Muxing takes the worker for a few seconds, but never the encoders: they drain on the decode and audio threads, so
      * video, recording and the ring keep going (the ring drops pushes while frozen). Kept on the worker on purpose: a
-     * close() can't unmap the ring under the muxer, and a 2nd tap (PiP action) finds it empty and does nothing.
+     * close() can't unmap the ring under the muxer. The ring keeps its content, so a 2nd save may overlap the 1st.
      */
     fun saveReplay() = work {
         val rec = recorder?.takeIf { (it.replay?.bufferedUs() ?: 0L) > 0 } ?: return@work
@@ -346,7 +346,7 @@ class MonitorController(private val context: Context, background: Int, private v
         val uri = result.getOrNull()
         if (uri == null) Log.w(TAG, "replay save failed", result.exceptionOrNull())
         ui {
-            val done = it.copy(replaySaving = false, replayBufferedSeconds = 0, lastRecording = uri ?: it.lastRecording)
+            val done = it.copy(replaySaving = false, lastRecording = uri ?: it.lastRecording)
             if (uri != null) done.withNotice(Notice.REPLAY_SAVED)
             else done.withNotice(Notice.REPLAY_FAILED, result.exceptionOrNull()?.message)
         }

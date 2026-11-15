@@ -61,16 +61,20 @@ class ReplayRingTest {
         assertTrue(s.samples.filter { !it.video }.all { it.ptsUs >= start })
     }
 
-    @Test fun `snapshot freezes until clear`() {
+    @Test fun `snapshot freezes until resume, which keeps the content and waits for a keyframe`() {
         val ring = ReplayRing(ByteBuffer.allocate(1_000), 60_000_000)
         ring.video(0..4)
         val count = ring.snapshot()!!.samples.size
         ring.video(5..9)
         assertEquals(count, ring.snapshot()!!.samples.size)
-        ring.clear()
-        assertEquals(0L, ring.bufferedUs())
-        ring.video(10..10)
-        assertEquals(1, ring.snapshot()!!.samples.size)
+        ring.resume()
+        assertEquals(400_000L, ring.bufferedUs()) // BUG-02: a save no longer empties it
+        ring.video(11..12) // P-frames after the gap: their references were dropped while frozen
+        ring.push(bytes(4, 0), 1_150_000, video = false, key = false)
+        assertEquals(count, ring.snapshot()!!.samples.size)
+        ring.resume()
+        ring.video(20..21) // keyframe
+        assertEquals(count + 2, ring.snapshot()!!.samples.size)
     }
 
     @Test fun `sample cap drops GOPs too`() {

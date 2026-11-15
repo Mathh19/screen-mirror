@@ -26,12 +26,18 @@ class ReplayRing(private val data: ByteBuffer, private val maxDurationUs: Long, 
     private var write = 0
     private var lastVideoPtsUs = 0L
     private var frozen = false
+    /** After [resume]: the frames dropped while frozen broke the GOP, so nothing goes in until the next keyframe. */
+    private var awaitKey = false
 
-    /** Copies src's remaining bytes. Dropped while frozen, before the first keyframe, or larger than the whole ring. */
+    /**
+     * Copies src's remaining bytes. Dropped while frozen, before the first keyframe (also the first after [resume]),
+     * or larger than the whole ring.
+     */
     @Synchronized fun push(src: ByteBuffer, ptsUs: Long, video: Boolean, key: Boolean) {
         val size = src.remaining()
         if (frozen || size <= 0 || size > data.capacity()) return
         val isKey = video && key
+        if (awaitKey) { if (!isKey) return; awaitKey = false }
         if (isKey) trimTo(ptsUs - maxDurationUs)
         while (true) {
             if (count == 0 && !isKey) return
@@ -47,7 +53,7 @@ class ReplayRing(private val data: ByteBuffer, private val maxDurationUs: Long, 
     @Synchronized fun bufferedUs(): Long = if (count == 0) 0 else lastVideoPtsUs - pts[head]
 
     /**
-     * Freezes the ring (pushes are dropped) until [clear], so the bytes can be muxed without a copy.
+     * Freezes the ring (pushes are dropped) until [resume], so the bytes can be muxed without a copy.
      * Audio older than the first keyframe is left out so both tracks start together. Null when empty.
      */
     @Synchronized fun snapshot(): Snapshot? {
@@ -63,10 +69,12 @@ class ReplayRing(private val data: ByteBuffer, private val maxDurationUs: Long, 
         return Snapshot(data.duplicate(), samples)
     }
 
-    // ponytail: the ring restarts empty after a save (it was frozen while muxing); a pinned-cursor eviction would let it
-    // keep filling during the save if back-to-back overlapping clips matter.
-    @Synchronized fun clear() {
-        head = 0; count = 0; write = 0; lastVideoPtsUs = 0; frozen = false
+    // ponytail: the seconds spent muxing never enter the ring (BUG-02, accepted): it keeps its content and goes on from
+    // the next keyframe, leaving a gap. A pinned-cursor eviction would let it keep filling during the save if that matters.
+    /** Ends a [snapshot]: keeps what is buffered (a 2nd save may overlap the 1st) and accepts pushes again. */
+    @Synchronized fun resume() {
+        frozen = false
+        awaitKey = true
     }
 
     /** Drops leading GOPs while the next one still starts at or before [startUs]. */
