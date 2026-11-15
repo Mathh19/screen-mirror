@@ -26,6 +26,23 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
+/** BUG-01: what writeAudio does when the PCM byte clock strays from the wall clock. */
+internal enum class AudioSync { KEEP, REANCHOR, DROP }
+
+/** Past this the byte clock no longer matches the video: the sound dropped and came back, or the USB clock drifted. */
+internal const val MAX_AUDIO_DRIFT_US = 100_000L
+
+/**
+ * [ptsUs] = pts the next PCM chunk would get, [nowUs] = when it arrived. Late (a gap, or a slow USB clock) → restart
+ * the byte clock at now; early (a fast USB clock) → drop the chunk, since pts can't go back. Bounds A/V drift to
+ * [MAX_AUDIO_DRIFT_US] either way.
+ */
+internal fun audioSync(ptsUs: Long, nowUs: Long): AudioSync = when {
+    nowUs - ptsUs > MAX_AUDIO_DRIFT_US -> AudioSync.REANCHOR
+    ptsUs - nowUs > MAX_AUDIO_DRIFT_US -> AudioSync.DROP
+    else -> AudioSync.KEEP
+}
+
 /**
  * ADR-007 encoder session: H.264 (frames drawn on the encoder's input surface) + AAC (PCM tee), feeding a recording
  * (MP4 from the next keyframe, RN-05) and, when replay is on, the [replay] ring (RN-13). Files go to
@@ -116,7 +133,13 @@ class Recorder(
     fun writeAudio(pcm: ByteArray, len: Int) { synchronized(audioLock) {
         val codec = audio ?: return
         if (stopped) return
-        if (audioStartUs < 0) audioStartUs = System.nanoTime() / 1_000
+        val now = System.nanoTime() / 1_000
+        if (audioStartUs < 0) audioStartUs = now
+        when (audioSync(audioPtsUs(), now)) {
+            AudioSync.KEEP -> {}
+            AudioSync.REANCHOR -> { audioStartUs = now; audioBytes = 0 }
+            AudioSync.DROP -> return
+        }
         var offset = 0
         while (offset < len) {
             val index = codec.dequeueInputBuffer(5_000)
