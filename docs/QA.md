@@ -38,6 +38,13 @@
 | T-24 | Travar toque; tocar/arrastar; segurar o cadeado 2 s; repetir com TalkBack (toque duplo no cadeado) | Toque não chega aos controles; destrava só segurando ou pela ação do TalkBack; teclas/Voltar seguem | I-07 |
 | T-25 | Atraso do som 0 → 300 ms com fala na tela; mudar o atraso gravando | Som acompanha a boca; arquivo gravado sem atraso | I-12 |
 | T-26 | Sobre a placa: conferir modos/áudio; Copiar relatório e colar; paisagem 800×360 | Lista igual aos descritores; som tocando = suportado; relatório sem caracteres estranhos; lista rola com nome/VID | I-20 |
+| T-27 | Replay 30 s, 1 min e 2 min (os que couberem): encher, salvar sem gravar e salvar gravando; salvar 2× seguidas | MP4 em Filmes/ScreenMirror com a duração escolhida (±1 s), som em sincronia, abre na galeria; a gravação em curso não é afetada; o 2º replay pode repetir parte do 1º (buffer não zera); chave e durações travadas gravando | I-15 · RN-13 · BUG-02/04 |
+| T-28 | Salvar replay e, durante o "Salvando…": tocar Gravar; desconectar a placa; sair do app (Início) | Gravar fica desabilitado ("aguarde") e não grava nem para; desconectar/sair não trava o app nem deixa arquivo pela metade (ou salva inteiro ou não aparece) | I-15 · RN-07/12 · BUG-03 |
+| T-29 | Replay ligado com buffer cheio: trocar resolução/fps (preset e Avançado) | Buffer volta a 0:00 e enche de novo; a duração marcada segue o que cabe no novo modo (RN-13) | I-15 · RN-04/13 |
+| T-30 | Janela flutuante (PiP) gravando: Silenciar/Ativar som e Salvar replay pelas ações; girar o aparelho antes de sair; repetir em Android 10 (entrada por Início) | Ponto vermelho pulsando; ícone da ação muda com o estado; replay salvo via Toast; animação de entrada sai da imagem certa depois de girar; Android 10 entra no PiP ao apertar Início | I-09 · RN-14 · BUG-05 |
+| T-31 | Gestos: deslizar brilho (esq.) e volume (dir.), toque duplo Ajustar↔Preencher, com zoom 1× e com zoom 2× | Brilho/volume seguem o dedo sem mexer nos controles; com zoom só a pinça/arrasto valem e o toque duplo volta a 1×; nada a partir das bordas de gesto do sistema | I-08 |
+| T-32 | Silenciar gravando, depois gravar 30 s; na TV, OK no bloco Som | Alto-falante mudo, arquivo com som; pill mostra silenciado com barras vivas; TV troca o valor para "Silenciado" | I-14 · RN-15 |
+| T-33 | Replay ligado (e gravando): tirar o cabo de som/HDMI de áudio ou derrubar o som da placa por ~5 s e voltar; salvar replay e parar a gravação | Som volta sincronizado com o vídeo no replay e na gravação (sem atraso acumulado) | I-15 · RN-06 · BUG-01 |
 
 ## Matriz de dispositivos mínima
 Celular Android 10 baixo custo · celular Android 14+ topo · tablet ≥10" · TV box Android TV.
