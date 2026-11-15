@@ -146,7 +146,7 @@ internal fun SettingsPanel(
             }
             if (locked) {
                 Text(
-                    "Pare a gravação para alterar qualidade, som ou girar a imagem.", style = Type.Body,
+                    "Pare a gravação para alterar qualidade, som, replay ou girar a imagem.", style = Type.Body,
                     modifier = Modifier.fillMaxWidth().clip(CardShape).background(Tokens.WarningFill)
                         .border(Tokens.Stroke, Tokens.WarningBorder, CardShape).padding(Tokens.Md),
                 )
@@ -191,7 +191,7 @@ internal fun SettingsPanel(
 
             Section("Gravações")
             RecordingsRow(s.lastRecording != null, onOpenLast)
-            ReplayOptions(s, c::setReplay) // free while recording (RN-13)
+            ReplayOptions(s, enabled = !locked, onChange = c::setReplay) // BUG-04: locked like RN-04, it changes the encoder
             if (card != null) ListButton("Sobre a placa") { about = true } // works while recording (§12.6)
 
             Column(Modifier.padding(top = Tokens.Sm)) {
@@ -580,11 +580,12 @@ internal fun replayDurationDescription(seconds: Int): String {
 /**
  * §13.5 / RN-13: switch + caption, then (on) the 3 durations. Those over the 128 MB ceiling stay visible but disabled
  * so the row doesn't jump between qualities; the marked one is the duration in use. None fits = switch disabled.
+ * [enabled] = false while recording: everything stays visible but locked.
  */
 @Composable
-private fun ReplayOptions(s: UiState, onChange: (Boolean, Int?) -> Unit) {
+private fun ReplayOptions(s: UiState, enabled: Boolean, onChange: (Boolean, Int?) -> Unit) {
     val fits = s.replayDurations.isNotEmpty()
-    SwitchRow("Replay instantâneo", s.replayOn, enabled = fits) { onChange(it, null) }
+    SwitchRow("Replay instantâneo", s.replayOn, enabled = fits && enabled) { onChange(it, null) }
     Text("Guarda os últimos instantes para você salvar depois. Gasta mais bateria e esquenta o aparelho.", style = Type.Caption)
     if (!fits) {
         Text("O replay não cabe na memória nesta qualidade.", style = Type.Caption)
@@ -595,7 +596,7 @@ private fun ReplayOptions(s: UiState, onChange: (Boolean, Int?) -> Unit) {
         REPLAY_SECONDS.forEach { seconds ->
             OptionChip(
                 replayDurationLabel(seconds), selected = s.replaySeconds == seconds, Modifier.weight(1f),
-                enabled = seconds in s.replayDurations, description = replayDurationDescription(seconds),
+                enabled = enabled && seconds in s.replayDurations, description = replayDurationDescription(seconds),
             ) { onChange(true, seconds) }
         }
     }

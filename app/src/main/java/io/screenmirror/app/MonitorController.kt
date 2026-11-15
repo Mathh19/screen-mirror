@@ -319,12 +319,13 @@ class MonitorController(private val context: Context, background: Int, private v
 
     /**
      * RN-13. [seconds] is one of [REPLAY_SECONDS] (null = keep the chosen one, which the UI doesn't see when it doesn't
-     * fit); a duration that doesn't fit the mode falls back to the longest that does. Any change zeroes the buffer;
-     * while recording it applies when the recording stops.
+     * fit); a duration that doesn't fit the mode falls back to the longest that does. Any change zeroes the buffer.
+     * Locked while recording (BUG-04): the screen would show the new duration while the encoder kept the old ring.
      */
     fun setReplay(on: Boolean, seconds: Int? = null) {
-        if (seconds != null && seconds !in REPLAY_SECONDS) return
+        if (state.recording || (seconds != null && seconds !in REPLAY_SECONDS)) return
         work {
+            if (recording) return@work // state.recording lags the worker (BUG-01)
             saveSettings(settings.copy(replayOn = on, replaySeconds = seconds ?: settings.replaySeconds))
             syncRecorder()
             publishReplay()
