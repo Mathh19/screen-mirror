@@ -378,9 +378,6 @@ fun MonitorScreen(c: MonitorController, pip: Boolean) {
             // §13.2: wide = the zoom pill sits left of Silenciar, fixed even while the button is hidden.
             val zoomRow = if (narrow) Modifier.padding(top = pillTop + Tokens.PillHeight + Tokens.Sm - touchInset)
             else besidePill.padding(end = if (tv) 0.dp else Tokens.Touch + Tokens.Sm)
-            AnimatedVisibility(zoomShown, Modifier.align(Alignment.TopEnd).then(clearPanel).then(zoomRow), enter = enter, exit = exit) {
-                ZoomIndicator(zoom.scale, onReset = if (zoomButton) resetZoom else null)
-            }
             // §12.4: touch formats only. Keys can bring the controls back while locked; OK here then unlocks at once.
             if (!tv) AnimatedVisibility(controls, Modifier.align(Alignment.TopStart).then(besidePill), enter = enter, exit = exit) {
                 RoundButton(if (locked) "Destravar toque" else "Travar toque", onClick = if (locked) unlock else lock, size = Tokens.Touch) {
@@ -390,6 +387,10 @@ fun MonitorScreen(c: MonitorController, pip: Boolean) {
             // §13.2: mirrors the lock; the TV mutes from its Som block instead.
             if (!tv) AnimatedVisibility(controls && !locked, Modifier.align(Alignment.TopEnd).then(clearPanel).then(besidePill), enter = enter, exit = exit) {
                 MuteButton(s, onToggle = { c.setMuted(!s.muted) })
+            }
+            // Composed after the lock and Silenciar so focus goes lock -> Silenciar -> zoom (§13.1).
+            AnimatedVisibility(zoomShown, Modifier.align(Alignment.TopEnd).then(clearPanel).then(zoomRow), enter = enter, exit = exit) {
+                ZoomIndicator(zoom.scale, onReset = if (zoomButton) resetZoom else null)
             }
             val bottom = when {
                 compact -> Alignment.BottomCenter
