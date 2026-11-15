@@ -61,8 +61,8 @@ class Recorder(
     replayBytes: Int,
     replaySeconds: Int,
 ) {
-    private val video = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_VIDEO_AVC)
-    private val audio = if (withAudio) MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_AUDIO_AAC) else null
+    private val video: MediaCodec
+    private val audio: MediaCodec?
     private val inputSurface: Surface
     private val paint = Paint(Paint.FILTER_BITMAP_FLAG)
     private val frameRect = Rect(0, 0, width, height)
@@ -87,8 +87,15 @@ class Recorder(
     private var audioStartUs = -1L
 
     init {
+        // SEC-14: whatever was acquired before a failure is freed here, or each retry would leak up to 128 MB of ashmem.
+        var videoCodec: MediaCodec? = null
+        var audioCodec: MediaCodec? = null
+        var surface: Surface? = null
+        var memory: SharedMemory? = null
+        var map: ByteBuffer? = null
         try {
-            video.configure(
+            videoCodec = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_VIDEO_AVC)
+            videoCodec.configure(
                 MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, width, height).apply {
                     setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface)
                     setInteger(MediaFormat.KEY_BIT_RATE, videoBitrate(width, height, fps))
@@ -97,8 +104,9 @@ class Recorder(
                 },
                 null, null, MediaCodec.CONFIGURE_FLAG_ENCODE,
             )
-            inputSurface = video.createInputSurface()
-            audio?.configure(
+            surface = videoCodec.createInputSurface()
+            audioCodec = if (withAudio) MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_AUDIO_AAC) else null
+            audioCodec?.configure(
                 MediaFormat.createAudioFormat(MediaFormat.MIMETYPE_AUDIO_AAC, AudioMonitor.SAMPLE_RATE, AudioMonitor.CHANNELS).apply {
                     setInteger(MediaFormat.KEY_AAC_PROFILE, MediaCodecInfo.CodecProfileLevel.AACObjectLC)
                     setInteger(MediaFormat.KEY_BIT_RATE, AUDIO_BITRATE)
@@ -106,13 +114,22 @@ class Recorder(
                 },
                 null, null, MediaCodec.CONFIGURE_FLAG_ENCODE,
             )
-            replayMemory = if (replayBytes > 0) SharedMemory.create("replay", replayBytes) else null
-            replayMap = replayMemory?.mapReadWrite()
-            replay = replayMap?.let { ReplayRing(it, replaySeconds * 1_000_000L) }
-            video.start()
-            audio?.start()
+            memory = if (replayBytes > 0) SharedMemory.create("replay", replayBytes) else null
+            map = memory?.mapReadWrite()
+            videoCodec.start()
+            audioCodec?.start()
+            video = videoCodec
+            audio = audioCodec
+            inputSurface = surface
+            replayMemory = memory
+            replayMap = map
+            replay = map?.let { ReplayRing(it, replaySeconds * 1_000_000L) }
         } catch (e: Exception) {
-            video.release(); audio?.release()
+            map?.let(SharedMemory::unmap)
+            memory?.close()
+            surface?.release()
+            videoCodec?.release()
+            audioCodec?.release()
             throw e
         }
     }
