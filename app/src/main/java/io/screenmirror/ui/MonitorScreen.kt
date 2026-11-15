@@ -402,9 +402,9 @@ fun MonitorScreen(c: MonitorController, pip: Boolean) {
                 exit = exit,
             ) {
                 when {
-                    tv -> TvBar(s, preset, tvOpenedFrom, settingsFocus, c::toggleRecording, { c.setMuted(!s.muted) }) { index -> tvOpenedFrom = index; panel = true; touch() }
-                    compact -> PhoneControls(s, settingsFocus, togglePanel, c::toggleRecording, openLast)
-                    else -> WideControls(s, narrow, settingsFocus, togglePanel, c::toggleRecording, openLast)
+                    tv -> TvBar(s, preset, tvOpenedFrom, settingsFocus, c::toggleRecording, { c.setMuted(!s.muted) }, c::saveReplay) { index -> tvOpenedFrom = index; panel = true; touch() }
+                    compact -> PhoneControls(s, settingsFocus, togglePanel, c::toggleRecording, openLast, c::saveReplay)
+                    else -> WideControls(s, narrow, settingsFocus, togglePanel, c::toggleRecording, openLast, c::saveReplay)
                 }
             }
         }
@@ -458,8 +458,11 @@ fun MonitorScreen(c: MonitorController, pip: Boolean) {
 internal fun pipToast(notice: Notice): String? = when (notice) {
     Notice.REPLAY_SAVED -> "Replay salvo em Filmes/ScreenMirror"
     Notice.REPLAY_FAILED -> "Não foi possível salvar o replay. Abra o app para ver o motivo."
+    Notice.REPLAY_LOW_STORAGE -> REPLAY_LOW_STORAGE_TEXT
     else -> null
 }
+
+private const val REPLAY_LOW_STORAGE_TEXT = "Pouco espaço livre. O replay precisa de pelo menos 500 MB."
 
 /**
  * §4.5: hands the saved file to the gallery/player. Our own MediaStore Uri, read grant only.
@@ -670,22 +673,36 @@ private fun SettingsButton(focus: FocusRequester, onClick: () -> Unit) = RoundBu
     Icon(AppIcons.Tune, contentDescription = null, tint = Tokens.Text)
 }
 
-/** Phone portrait: timer above a footer of Ajustes · Gravar · Última. */
 @Composable
-private fun PhoneControls(s: UiState, settingsFocus: FocusRequester, onSettings: () -> Unit, onRecord: () -> Unit, onOpenLast: () -> Unit) = Column(
+private fun SaveReplayButton(s: UiState, onSave: () -> Unit) = ReplayButton(s.replayBufferedSeconds, s.replaySeconds, s.replaySaving, onSave)
+
+/** Phone portrait: timer above a footer of Ajustes · [Replay] · Gravar · Última. */
+@Composable
+private fun PhoneControls(
+    s: UiState,
+    settingsFocus: FocusRequester,
+    onSettings: () -> Unit,
+    onRecord: () -> Unit,
+    onOpenLast: () -> Unit,
+    onSaveReplay: () -> Unit,
+) = Column(
     Modifier.fillMaxWidth(),
     horizontalAlignment = Alignment.CenterHorizontally,
     verticalArrangement = Arrangement.spacedBy(Tokens.Md),
 ) {
     if (s.recording) RecordingTimer(s, wide = false)
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+    // §13.1: two equal gaps keep Gravar centered; Replay sits in the middle of the left one.
+    // ponytail: the gap fits Replay from 360dp (§5 base); a 320dp phone would need it on the timer row.
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         SettingsButton(settingsFocus, onSettings)
+        Box(Modifier.weight(1f), contentAlignment = Alignment.Center) { if (s.replayActive) SaveReplayButton(s, onSaveReplay) }
         RecordButton(s.recording, s.saving, enabled = true, onClick = onRecord)
+        Spacer(Modifier.weight(1f))
         s.lastRecording?.let { LastRecordingButton(it, onOpenLast) } ?: Spacer(Modifier.size(Tokens.Thumbnail)) // keeps Gravar centered
     }
 }
 
-/** Landscape / tablet: bottom-right row [timer] · [última] · Ajustes · Gravar; [narrow] puts the timer above the row. */
+/** Landscape / tablet: bottom-right row [timer] · [última] · Ajustes · [Replay] · Gravar; [narrow] puts the timer above the row. */
 @Composable
 private fun WideControls(
     s: UiState,
@@ -694,12 +711,14 @@ private fun WideControls(
     onSettings: () -> Unit,
     onRecord: () -> Unit,
     onOpenLast: () -> Unit,
+    onSaveReplay: () -> Unit,
 ) = Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(Tokens.Md)) {
     if (s.recording && narrow) RecordingTimer(s, wide = false)
     Row(horizontalArrangement = Arrangement.spacedBy(Tokens.Lg), verticalAlignment = Alignment.CenterVertically) {
         if (s.recording && !narrow) RecordingTimer(s, wide = true)
         s.lastRecording?.let { LastRecordingButton(it, onOpenLast) }
         SettingsButton(settingsFocus, onSettings)
+        if (s.replayActive) SaveReplayButton(s, onSaveReplay)
         RecordButton(s.recording, s.saving, enabled = true, onClick = onRecord)
     }
 }
@@ -832,7 +851,7 @@ private fun PillDivider() = Box(Modifier.width(Tokens.Stroke).height(Tokens.Divi
 
 // ---- TV (§4.13) --------------------------------------------------------------------------------
 
-/** Gravar · Qualidade · Tela · Som · Ajustes. OK on Gravar records/stops; on the others it opens the panel. */
+/** Gravar · [Replay] · Qualidade · Tela · Som · Ajustes. OK records, saves the replay or silences (§13); the rest open the panel. */
 @Composable
 private fun TvBar(
     s: UiState,
@@ -841,6 +860,7 @@ private fun TvBar(
     focus: FocusRequester,
     onRecord: () -> Unit,
     onMute: () -> Unit,
+    onSaveReplay: () -> Unit,
     onOpenPanel: (Int) -> Unit,
 ) {
     val shape = RoundedCornerShape(Tokens.RadiusSheet)
@@ -857,6 +877,13 @@ private fun TvBar(
         ) {
             val glyph = if (s.recording) RoundedCornerShape(Tokens.RecordSquareRadius) else CircleShape
             Box(Modifier.size(Tokens.Icon).clip(glyph).background(Tokens.Red))
+        }
+        // §13.5: only with the switch on; empty or saving it stays focusable (the D-pad doesn't jump), OK does nothing.
+        if (s.replayActive) {
+            val secs = s.replayBufferedSeconds.coerceIn(0, s.replaySeconds)
+            TvBlock("Replay", if (s.replaySaving) "Salvando…" else replayClock(secs), Modifier, onClick = { if (secs > 0 && !s.replaySaving) onSaveReplay() }) {
+                BlockIcon(AppIcons.Replay)
+            }
         }
         TvBlock("Qualidade", preset?.let { presetName(it.preset) } ?: "${s.mode?.height ?: 0}p · $fps", at(1), onClick = { onOpenPanel(1) }) { BlockIcon(AppIcons.Hd) }
         TvBlock("Tela", scaleLabel(s.scale), at(2), onClick = { onOpenPanel(2) }) { BlockIcon(AppIcons.AspectRatio) }
@@ -910,6 +937,7 @@ private fun noticeContent(notice: Notice): Pair<String, Color> = when (notice) {
     Notice.RECORDING_FAILED -> "Não foi possível gravar nesta resolução" to Tokens.Red
     Notice.REPLAY_SAVED -> "Replay salvo em Filmes/ScreenMirror" to Tokens.Mint
     Notice.REPLAY_FAILED -> "Não foi possível salvar o replay" to Tokens.Red
+    Notice.REPLAY_LOW_STORAGE -> REPLAY_LOW_STORAGE_TEXT to Tokens.Yellow
     Notice.LOW_STORAGE -> "Pouco espaço livre. A gravação precisa de pelo menos 500 MB." to Tokens.Yellow
     Notice.SIGNAL_LOST -> "Sinal perdido. Confira o cabo HDMI." to Tokens.Yellow
     Notice.NO_SUPPORTED_FORMAT -> "A placa usa um formato de vídeo que ainda não é suportado" to Tokens.Yellow

@@ -80,6 +80,7 @@ import io.screenmirror.domain.Guides
 import io.screenmirror.domain.Orientation
 import io.screenmirror.domain.Preset
 import io.screenmirror.domain.PresetMode
+import io.screenmirror.domain.REPLAY_SECONDS
 import io.screenmirror.domain.ScaleMode
 import io.screenmirror.domain.VideoFormat
 import io.screenmirror.domain.VideoMode
@@ -180,7 +181,7 @@ internal fun SettingsPanel(
             Text("Só aparecem na tela; não vão para a gravação.", style = Type.Caption)
 
             Section("Som")
-            SoundRow(s.audioOn, enabled = !locked, onChange = c::setAudioOn)
+            SwitchRow("Som da placa", s.audioOn, enabled = !locked, onChange = c::setAudioOn)
             val (status, dot) = soundStatus(s.audioOn, s.audio, s.audioLevel, s.audioInput, s.muted)
             StatusLine(status, dot)
             if (s.audioOn && s.audio != AudioMonitor.Result.STARTED) s.audioError?.let { Text(it, style = Type.Technical, maxLines = 2, overflow = TextOverflow.Ellipsis) } // for bug reports
@@ -190,6 +191,7 @@ internal fun SettingsPanel(
 
             Section("Gravações")
             RecordingsRow(s.lastRecording != null, onOpenLast)
+            ReplayOptions(s, c::setReplay) // free while recording (RN-13)
             if (card != null) ListButton("Sobre a placa") { about = true } // works while recording (§12.6)
 
             Column(Modifier.padding(top = Tokens.Sm)) {
@@ -419,7 +421,7 @@ private fun StatusLine(text: String, dot: Color?) = Row(horizontalArrangement = 
 
 /** One toggleable row: TalkBack reads "Som da placa, chave" once; the switch is drawn only. */
 @Composable
-private fun SoundRow(on: Boolean, enabled: Boolean, onChange: (Boolean) -> Unit) {
+private fun SwitchRow(label: String, on: Boolean, enabled: Boolean, onChange: (Boolean) -> Unit) {
     val interaction = remember { MutableInteractionSource() }
     Row(
         Modifier
@@ -431,7 +433,7 @@ private fun SoundRow(on: Boolean, enabled: Boolean, onChange: (Boolean) -> Unit)
             .padding(start = Tokens.Xs),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text("Som da placa", style = Type.Item, modifier = Modifier.weight(1f))
+        Text(label, style = Type.Item, modifier = Modifier.weight(1f))
         SoundSwitch(on, Modifier.alpha(if (enabled) 1f else Tokens.DisabledAlpha))
     }
 }
@@ -558,6 +560,47 @@ private fun RecordingsRow(hasLast: Boolean, onOpenLast: () -> Unit) {
             free?.let { Text(storageText(it), style = Type.Caption) }
         }
         if (hasLast) TextAction("Abrir", Tokens.VioletText, onOpenLast)
+    }
+}
+
+/** §13.5 chips: "30 s" · "1 min" · "2 min". */
+internal fun replayDurationLabel(seconds: Int) =
+    if (seconds % SECONDS_PER_MINUTE == 0) "${seconds / SECONDS_PER_MINUTE} min" else "$seconds s"
+
+/** §13.5 chip contentDescription: "30 segundos" · "1 minuto" · "2 minutos". */
+internal fun replayDurationDescription(seconds: Int): String {
+    val minutes = seconds / SECONDS_PER_MINUTE
+    return when {
+        seconds % SECONDS_PER_MINUTE != 0 -> "$seconds segundos"
+        minutes == 1 -> "1 minuto"
+        else -> "$minutes minutos"
+    }
+}
+
+/**
+ * §13.5 / RN-13: switch + caption, then (on) the 3 durations. Those over the 128 MB ceiling stay visible but disabled
+ * so the row doesn't jump between qualities; the marked one is the duration in use. None fits = switch disabled.
+ */
+@Composable
+private fun ReplayOptions(s: UiState, onChange: (Boolean, Int?) -> Unit) {
+    val fits = s.replayDurations.isNotEmpty()
+    SwitchRow("Replay instantâneo", s.replayOn, enabled = fits) { onChange(it, null) }
+    Text("Guarda os últimos instantes para você salvar depois. Gasta mais bateria e esquenta o aparelho.", style = Type.Caption)
+    if (!fits) {
+        Text("O replay não cabe na memória nesta qualidade.", style = Type.Caption)
+        return
+    }
+    if (!s.replayOn) return
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Tokens.Sm)) {
+        REPLAY_SECONDS.forEach { seconds ->
+            OptionChip(
+                replayDurationLabel(seconds), selected = s.replaySeconds == seconds, Modifier.weight(1f),
+                enabled = seconds in s.replayDurations, description = replayDurationDescription(seconds),
+            ) { onChange(true, seconds) }
+        }
+    }
+    if (s.replayDurations.size < REPLAY_SECONDS.size) {
+        Text("Na qualidade atual, cabe até ${replayDurationLabel(s.replayDurations.last())}.", style = Type.Caption)
     }
 }
 

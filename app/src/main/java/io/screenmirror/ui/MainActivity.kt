@@ -114,7 +114,7 @@ class MainActivity : ComponentActivity() {
         return PipSpec(
             mode = s.mode.takeIf { onboarded && s.connection == Connection.STREAMING },
             scale = s.scale, muted = s.muted, canMute = s.soundPlaying,
-            replay = s.replayOn && s.replayDurations.isNotEmpty(), canSave = s.replayBufferedSeconds > 0 && !s.replaySaving,
+            replay = s.replayActive, canSave = s.replayBufferedSeconds > 0 && !s.replaySaving,
         )
     }
 

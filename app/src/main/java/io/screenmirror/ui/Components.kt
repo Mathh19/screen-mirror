@@ -310,6 +310,62 @@ private const val SAVING_SWEEP = 270f
 private fun spinDegrees(): Float = rememberInfiniteTransition(label = "spin")
     .animateFloat(0f, FULL_SWEEP, infiniteRepeatable(tween(Tokens.SpinMs, easing = LinearEasing)), label = "deg").value
 
+/** §13.5 "0:42" inside the replay button. */
+internal fun replayClock(seconds: Int) = "%d:%02d".format(seconds / SECONDS_PER_MINUTE, seconds % SECONDS_PER_MINUTE)
+
+/** §13.5 stateDescription: "últimos 42 segundos" · "últimos 2 minutos" · "vazio" · "salvando". */
+internal fun replayStateText(seconds: Int, saving: Boolean): String = when {
+    saving -> "salvando"
+    seconds <= 0 -> "vazio"
+    seconds == SECONDS_PER_MINUTE -> "último minuto"
+    seconds % SECONDS_PER_MINUTE == 0 -> "últimos ${seconds / SECONDS_PER_MINUTE} minutos"
+    seconds == 1 -> "último segundo"
+    else -> "últimos $seconds segundos"
+}
+
+internal const val SECONDS_PER_MINUTE = 60
+
+/**
+ * §13.5: 56dp round button (like Ajustes) with the replay icon over the buffered time; a gradient ring fills as the
+ * buffer fills. Empty = disabled; saving = spinning arc, core at 40 %, taps ignored (still focusable, like Gravar).
+ */
+@Composable
+fun ReplayButton(seconds: Int, duration: Int, saving: Boolean, onClick: () -> Unit) {
+    val interaction = remember { MutableInteractionSource() }
+    val (pressed, scale) = pressScale(interaction)
+    val shown = seconds.coerceIn(0, duration.coerceAtLeast(0)) // the ring trims by whole GOPs, so it can run ~1 s over
+    val enabled = shown > 0 || saving
+    val fill = if (duration > 0) shown / duration.toFloat() else 0f
+    val arcStart = if (saving) spinDegrees() else RING_TOP
+    Box(
+        Modifier
+            .requiredSize(Tokens.SettingsButton)
+            .alpha(if (enabled) 1f else Tokens.DisabledAlpha)
+            .graphicsLayer { scaleX = scale; scaleY = scale }
+            .then(focusRing(interaction, CircleShape))
+            .clip(CircleShape)
+            .background(if (pressed) Tokens.SurfacePressed else Tokens.Surface)
+            .border(Tokens.Stroke, Tokens.Border, CircleShape)
+            .drawBehind {
+                val stroke = Tokens.RingStroke.toPx()
+                drawArc(
+                    Tokens.GradientSignal, startAngle = arcStart, sweepAngle = if (saving) SAVING_SWEEP else FULL_SWEEP * fill, useCenter = false,
+                    topLeft = Offset(stroke / 2, stroke / 2), size = Size(size.width - stroke, size.height - stroke), style = Stroke(stroke, cap = StrokeCap.Round),
+                )
+            }
+            .clickable(enabled = enabled, interactionSource = interaction, indication = null, role = Role.Button) { if (!saving) onClick() }
+            .semantics { contentDescription = "Salvar replay"; stateDescription = replayStateText(shown, saving) },
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(Modifier.alpha(if (saving) Tokens.SavingAlpha else 1f), horizontalAlignment = Alignment.CenterHorizontally) {
+            Icon(AppIcons.Replay, contentDescription = null, tint = Tokens.Text, modifier = Modifier.size(Tokens.IconSmall))
+            Text(replayClock(shown), style = Type.RoundValue, maxLines = 1)
+        }
+    }
+}
+
+private const val RING_TOP = -90f
+
 /** §4.5: last recording, 56dp; thumbnail when the system can make one, play icon on top. */
 @Composable
 fun LastRecordingButton(uri: Uri, onClick: () -> Unit) {

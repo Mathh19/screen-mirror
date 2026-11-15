@@ -41,13 +41,13 @@ import java.util.concurrent.RejectedExecutionException
 
 enum class Connection { NO_DEVICE, WAITING_PERMISSION, CONNECTING, STREAMING }
 
-enum class Notice { RECORDING_SAVED, RECORDING_FAILED, REPLAY_SAVED, REPLAY_FAILED, LOW_STORAGE, SIGNAL_LOST, NO_SUPPORTED_FORMAT, OPEN_FAILED, MODE_FAILED, PERMISSION_DENIED, FPS_ADJUSTED, TOUCH_LOCKED;
+enum class Notice { RECORDING_SAVED, RECORDING_FAILED, REPLAY_SAVED, REPLAY_FAILED, LOW_STORAGE, REPLAY_LOW_STORAGE, SIGNAL_LOST, NO_SUPPORTED_FORMAT, OPEN_FAILED, MODE_FAILED, PERMISSION_DENIED, FPS_ADJUSTED, TOUCH_LOCKED;
 
     /** §7.5: errors stay on screen until dismissed; the rest auto-hide. */
     val isError get() = this == RECORDING_FAILED || this == REPLAY_FAILED || this == OPEN_FAILED
 
     /** About the previous connection attempt; a new connect() clears these but keeps recording outcomes (BUG-04). */
-    val isConnection get() = this !in setOf(RECORDING_SAVED, RECORDING_FAILED, REPLAY_SAVED, REPLAY_FAILED, LOW_STORAGE, TOUCH_LOCKED)
+    val isConnection get() = this !in setOf(RECORDING_SAVED, RECORDING_FAILED, REPLAY_SAVED, REPLAY_FAILED, LOW_STORAGE, REPLAY_LOW_STORAGE, TOUCH_LOCKED)
 }
 
 /** One notice on screen; [detail] is the technical line, shown in mono so field failures can be reported without adb. */
@@ -105,6 +105,9 @@ data class UiState(
 
     /** Sound is reaching the speaker (or would, unmuted): what Silenciar and the volume gesture act on (§13.2). */
     val soundPlaying get() = audioOn && audio == AudioMonitor.Result.STARTED
+
+    /** RN-13: the switch is on and some duration fits this mode, so the encoder keeps a ring. */
+    val replayActive get() = replayOn && replayDurations.isNotEmpty()
 
     private companion object { const val MAX_NOTICES = 3 }
 }
@@ -313,23 +316,29 @@ class MonitorController(private val context: Context, background: Int, private v
     }
 
     /**
-     * RN-13. [seconds] is one of [REPLAY_SECONDS]; a duration that doesn't fit the mode falls back to the longest
-     * that does. Any change zeroes the buffer; while recording it applies when the recording stops.
+     * RN-13. [seconds] is one of [REPLAY_SECONDS] (null = keep the chosen one, which the UI doesn't see when it doesn't
+     * fit); a duration that doesn't fit the mode falls back to the longest that does. Any change zeroes the buffer;
+     * while recording it applies when the recording stops.
      */
-    fun setReplay(on: Boolean, seconds: Int = state.replaySeconds) {
-        if (seconds !in REPLAY_SECONDS) return
+    fun setReplay(on: Boolean, seconds: Int? = null) {
+        if (seconds != null && seconds !in REPLAY_SECONDS) return
         work {
-            saveSettings(settings.copy(replayOn = on, replaySeconds = seconds))
+            saveSettings(settings.copy(replayOn = on, replaySeconds = seconds ?: settings.replaySeconds))
             syncRecorder()
             publishReplay()
         }
     }
 
-    /** RN-13: writes the buffer to Movies/ScreenMirror, also while recording; same space rule as a recording (RN-08). */
+    /**
+     * RN-13: writes the buffer to Movies/ScreenMirror, also while recording; same space rule as a recording (RN-08).
+     * Muxing takes the worker for a few seconds, but never the encoders: they drain on the decode and audio threads, so
+     * video, recording and the ring keep going (the ring drops pushes while frozen). Kept on the worker on purpose: a
+     * close() can't unmap the ring under the muxer, and a 2nd tap (PiP action) finds it empty and does nothing.
+     */
     fun saveReplay() = work {
-        val rec = recorder?.takeIf { it.replay != null } ?: return@work
+        val rec = recorder?.takeIf { (it.replay?.bufferedUs() ?: 0L) > 0 } ?: return@work
         if (Recorder.freeBytes() < Recorder.MIN_FREE_BYTES) {
-            ui { it.withNotice(Notice.LOW_STORAGE) }
+            ui { it.withNotice(Notice.REPLAY_LOW_STORAGE) }
             return@work
         }
         ui { it.copy(replaySaving = true) }
