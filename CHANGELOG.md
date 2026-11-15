@@ -3,6 +3,22 @@
 Notas de cada versão, escritas para quem usa o app. A seção de uma versão vira o texto da página de Releases
 quando a tag é publicada (ver [docs/RELEASE.md](docs/RELEASE.md)). Formato: `## vX.Y.Z — AAAA-MM-DD`.
 
+## v0.4.0 — 2026-11-15
+
+### Novo
+- **Replay instantâneo** (Ajustes › Gravações): guarda os últimos 30 s, 1 min ou 2 min. Aconteceu algo épico?
+  Toque em **Salvar replay** e o trecho vai para Filmes/ScreenMirror. Vem desligado porque gasta mais bateria.
+  As durações que não cabem na memória na qualidade atual aparecem desabilitadas.
+- **Janela flutuante**: ao sair do app com a placa ligada, a imagem continua numa janelinha por cima dos outros apps,
+  com som e gravação. Na janela há os botões Silenciar e Salvar replay.
+- **Gestos**: deslize para cima ou para baixo na metade esquerda para o brilho, na direita para o volume.
+  Dois toques alternam entre Ajustar e Preencher. Valem só sem zoom e com o toque destravado.
+- **Silenciar** no canto superior direito: corta o som do aparelho na hora, sem tirar o som da gravação.
+
+### Corrigido
+- Em celulares deitados com o painel aberto, os botões ficavam apertados ou encostados.
+- Textos cortados na barra de controles da TV com fonte grande.
+
 ## v0.3.0 — 2026-11-14
 
 ### Novo

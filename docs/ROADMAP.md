@@ -7,15 +7,9 @@
 
 > v0.3 entregue em 2026-11-14 (ícone v2, I-01, I-02, I-04, I-07, I-12, I-20): ver STATUS.md › Feito.
 
-## v0.4: diferenciais (próximo ciclo)
-| ID | Recurso | Para quem | Esforço | Notas |
-|---|---|---|---|---|
-| I-15 | Replay instantâneo: salvar os últimos 30 s, 1 min ou 2 min | 🎮 | M | Buffer circular do vídeo já codificado, com teto de memória (`ponytail:` com o limite). Exige o encoder ligado em segundo plano: medir bateria e calor. |
-| I-09 | Janela flutuante (picture-in-picture) | 🎮🔧 | M | Vídeo e som continuam. Controles escondidos. Interage com RN-12 e B-09. |
-| I-14 | Botão rápido de silenciar no overlay | 🎮 | P | — |
-| I-08 | Gestos: deslizar na vertical para volume e brilho, toque duplo para alternar o tamanho da imagem | 🎮 | P | Não pode conflitar com I-02 (zoom). |
+> v0.4 entregue em 2026-11-15 (I-15, I-09, I-14, I-08): ver STATUS.md › Feito.
 
-## v0.5: criadores
+## v0.5: criadores (próximo ciclo)
 | ID | Recurso | Para quem | Esforço | Notas |
 |---|---|---|---|---|
 | I-13 | Narração pelo microfone do celular, misturada na gravação | 🎥 | M | Permissão de microfone continua opcional. Volume de cada fonte separado. |

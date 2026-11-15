@@ -3,7 +3,7 @@
 > Ponto de retomada. Mantido pelo PO via `/handoff`. Leia isto primeiro; não releia o histórico do git.
 
 ## Última sessão
-- Data: 2026-11-14 (ciclo 7) · Branch: `feat/v0.4` · Último commit: ver `git log -1 --oneline`
+- Data: 2026-11-14 (ciclo 7, fechado) · Branch: `feat/v0.4` · Último commit: ver `git log -1 --oneline`
 - **Ambiente local completo** (2026-11-12): JDK 17, Android SDK 35 + NDK 27.2 em `D:\DevTools`, Rust + cargo-ndk (README › Compilando).
 - **Releases:** tag `v*` → APK release assinado em GitHub Releases (docs/RELEASE.md). Chave em `D:\DevTools\keys`.
   **v0.1.1 publicada** (2026-11-12): CI e Release verdes, assinatura e checksum conferidos. A tag `v0.1.0` ficou órfã (sem release; falhou pela fonte).
@@ -44,14 +44,17 @@
   I-12 atraso do som (só na reprodução), I-20 "Sobre a placa" com relatório copiável (resolveu B-21). Spec de UI em DESIGN_SYSTEM §12.
   Revisão: corrigidos QA BUG-01..03 (zoom ao girar a tela, áudio "não suportado", pinça na animação), SEC-13 (U+2028 no nome), overflow de pixels, layout em 360dp e no diálogo deitado.
 
+- Ciclo 7 (v0.4.0): I-15 replay instantâneo (ADR-007: o codificador é compartilhado entre gravação e replay, num anel em ashmem de 128 MB), I-09 janela flutuante (PiP),
+  I-08 gestos, I-14 silenciar. RN-13..15. Patch notes obrigatórias (CHANGELOG.md → texto da release, SEC-15).
+  Revisão: corrigidos QA BUG-01..06 (A/V após queda do áudio, toggle durante save, encoder 2×…), SEC-14 (vazamento no init) e layouts estreitos.
+
 ## Em andamento
-- Ciclo 7 (`feat/v0.4`, sobre `chore/release-notes`, que ainda não está na main): v0.4 do ROADMAP com RN-13..15.
-  Design §13 em paralelo com o dev do motor de replay (ADR-007). Depois, o dev da UI de I-14, I-08, I-09 e I-15.
+- Nada pela metade.
 
 ## Próximo passo
-1. **Usuário:** instalar a v0.3.0 e rodar T-20..T-26 (docs/QA.md) + roteiro rápido. Correções de campo têm prioridade.
-2. **Ciclo 7 = v0.4** de [ROADMAP.md](ROADMAP.md): I-15 replay instantâneo, I-09 janela flutuante, I-14 silenciar, I-08 gestos.
-   Ordem sugerida: I-14 e I-08 (P, aquecimento), I-09 (PiP), I-15 (M; medir memória, bateria e calor antes de fechar o teto do buffer).
+1. **Usuário:** instalar a v0.4.0 e rodar T-27..T-33 (docs/QA.md). Atenção à memória do replay em aparelho fraco e ao som no replay salvo.
+2. **Ciclo 8 = v0.5** de [ROADMAP.md](ROADMAP.md): I-13 narração pelo microfone, I-17 galeria interna, I-16 qualidade da gravação, I-18 timer.
+   Ordem sugerida: I-18 e I-16 (P), I-17 (absorve B-24), I-13 (mixagem de áudio, mexe no encoder do ADR-007).
 
 ## Backlog (prioridade)
 Recursos novos para o usuário ficam em [ROADMAP.md](ROADMAP.md) (I-xx). Aqui só o débito técnico e validação.
@@ -70,7 +73,7 @@ Recursos novos para o usuário ficam em [ROADMAP.md](ROADMAP.md) (I-xx). Aqui s�
 | B-17 | Ciclo de upgrade de versões maiores (AGP 9, Gradle 9, Kotlin 2.4, Compose BOM 2026, jni 0.22, actions v5+): uma por vez, com build + teste em aparelho | dev |
 
 ## Bugs abertos
-- Nenhum bloqueante ou alto conhecido. Pendentes de aparelho: T-01..T-26 + layout v0.2 (celular deitado com painel, TV/D-pad, onboarding com placa já conectada, estimativa de tempo vs. arquivo real).
+- Nenhum bloqueante ou alto conhecido. Pendentes de aparelho: T-01..T-33 + layout v0.2 (celular deitado com painel, TV/D-pad, onboarding com placa já conectada, estimativa de tempo vs. arquivo real).
 
 ## Vulnerabilidades abertas
 - Nenhuma. SEC-01 e SEC-02 corrigidas.
