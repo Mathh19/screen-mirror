@@ -3,7 +3,7 @@
 > Ponto de retomada. Mantido pelo PO via `/handoff`. Leia isto primeiro; não releia o histórico do git.
 
 ## Última sessão
-- Data: 2026-11-14 (ciclo 6, fechado) · Branch: `feat/v0.3` · Último commit: ver `git log -1 --oneline`
+- Data: 2026-11-14 (ciclo 7) · Branch: `feat/v0.4` · Último commit: ver `git log -1 --oneline`
 - **Ambiente local completo** (2026-11-12): JDK 17, Android SDK 35 + NDK 27.2 em `D:\DevTools`, Rust + cargo-ndk (README › Compilando).
 - **Releases:** tag `v*` → APK release assinado em GitHub Releases (docs/RELEASE.md). Chave em `D:\DevTools\keys`.
   **v0.1.1 publicada** (2026-11-12): CI e Release verdes, assinatura e checksum conferidos. A tag `v0.1.0` ficou órfã (sem release; falhou pela fonte).
@@ -45,7 +45,8 @@
   Revisão: corrigidos QA BUG-01..03 (zoom ao girar a tela, áudio "não suportado", pinça na animação), SEC-13 (U+2028 no nome), overflow de pixels, layout em 360dp e no diálogo deitado.
 
 ## Em andamento
-- Nada pela metade.
+- Ciclo 7 (`feat/v0.4`, sobre `chore/release-notes`, que ainda não está na main): v0.4 do ROADMAP com RN-13..15.
+  Design §13 em paralelo com o dev do motor de replay (ADR-007). Depois, o dev da UI de I-14, I-08, I-09 e I-15.
 
 ## Próximo passo
 1. **Usuário:** instalar a v0.3.0 e rodar T-20..T-26 (docs/QA.md) + roteiro rápido. Correções de campo têm prioridade.

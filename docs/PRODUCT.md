@@ -39,6 +39,9 @@ Usar qualquer aparelho Android com tela como **monitor HDMI portátil**: console
 | RN-10 | Uma placa por vez. |
 | RN-11 | Tela não apaga enquanto houver sinal. |
 | RN-12 | App em segundo plano libera a placa e finaliza a gravação salvando o arquivo (gravação em background = backlog, exige foreground service). |
+| RN-13 | Replay instantâneo (I-15) vem **desligado** (mantém o codificador ativo, gasta bateria). Ligado, guarda os últimos 30 s/1 min/2 min; só aparecem as durações que cabem no teto de **128 MB** de memória no bitrate do modo atual. "Salvar replay" gera um MP4 em Filmes/ScreenMirror como uma gravação, funciona também durante uma gravação, e tem as mesmas regras de espaço (RN-08). Trocar resolução/fps zera o buffer. |
+| RN-14 | Janela flutuante (I-09): ao sair do app com a placa conectada, ele entra em picture-in-picture. Vídeo, som, gravação e replay continuam; os controles somem. Fechar a janela aplica RN-12. Sem PiP na TV. |
+| RN-15 | Gestos (I-08) só valem com zoom 1× e toque destravado. Vertical na metade esquerda = brilho da janela do app; na direita = volume do app. Toque duplo alterna Ajustar ↔ Preencher. "Silenciar" (I-14) só zera a reprodução, sem desligar o som da gravação. |
 
 ## Critérios de aceite (MVP)
 - CA-01: Placa MS2109 (ou similar MJPEG) em 1920×1080@30 exibe imagem estável por 30 min sem crash.
@@ -61,6 +64,7 @@ várias placas simultâneas, edição de vídeo.
 | U-05 | Transmissão ao vivo (I-22)? Exige internet e login | ⏳ Pendente. Recomendação do PO: não por ora, manter \"nada sai do aparelho\" |
 
 ## Log de decisões do PO
+- 2026-11-15: v0.4 (ciclo 7) com RN-13..15. O replay compartilha o codificador com a gravação (ADR-007), em vez de rodar um segundo encoder: metade da CPU e da bateria. O teto de memória filtra as durações em vez de baixar a qualidade.
 - 2026-11-14: Roadmap de recursos aprovado pelo usuário (docs/ROADMAP.md, I-00..I-22). O ícone v2 (ICON_REDESIGN.md) entra no ciclo 6. O ícone de notificação fica para B-09 e o da Play Store para quando U-02 for reaberta. Girar/espelhar vale para a gravação; zoom, guias e cor só na tela.
 - 2026-11-13: Design system v0.2 (redesign do usuário via Claude Design) substitui o v0.1. Sem blur (Compose não tem backdrop blur), mono do sistema em vez de JetBrains Mono, ícones próprios em vez de icons-extended. Só erros que pedem ação (gravação falhou, falha ao abrir) ficam até tocar; o resto some em 4 s. Detalhes em DESIGN_SYSTEM.md §11.
 - 2026-11-12: Android primeiro (maior base com USB host/OTG). minSdk 29 (Android 10): MediaStore sem permissão de armazenamento, cobre ~90% dos aparelhos ativos.
