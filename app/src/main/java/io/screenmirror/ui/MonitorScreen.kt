@@ -696,7 +696,7 @@ private fun PhoneControls(
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         SettingsButton(settingsFocus, onSettings)
         Box(Modifier.weight(1f), contentAlignment = Alignment.Center) { if (s.replayActive) SaveReplayButton(s, onSaveReplay) }
-        RecordButton(s.recording, s.saving, enabled = true, onClick = onRecord)
+        RecordButton(s.recording, s.saving, enabled = !s.replaySaving, onClick = onRecord)
         Spacer(Modifier.weight(1f))
         s.lastRecording?.let { LastRecordingButton(it, onOpenLast) } ?: Spacer(Modifier.size(Tokens.Thumbnail)) // keeps Gravar centered
     }
@@ -719,7 +719,7 @@ private fun WideControls(
         s.lastRecording?.let { LastRecordingButton(it, onOpenLast) }
         SettingsButton(settingsFocus, onSettings)
         if (s.replayActive) SaveReplayButton(s, onSaveReplay)
-        RecordButton(s.recording, s.saving, enabled = true, onClick = onRecord)
+        RecordButton(s.recording, s.saving, enabled = !s.replaySaving, onClick = onRecord)
     }
 }
 
@@ -872,8 +872,12 @@ private fun TvBar(
         val fps = if (s.appliedFps > 0) s.appliedFps else s.fps
         TvBlock(
             if (s.recording) "Parar" else "Gravar",
-            if (s.recording) elapsedText(elapsedSeconds(s.recordingSince)) else "Pronto",
-            at(0), onClick = { if (!s.saving) onRecord() }, // stays focusable while saving so the D-pad doesn't jump
+            when {
+                s.replaySaving -> "Aguarde" // BUG-03: no toggle until the replay is saved
+                s.recording -> elapsedText(elapsedSeconds(s.recordingSince))
+                else -> "Pronto"
+            },
+            at(0), onClick = { if (!s.saving && !s.replaySaving) onRecord() }, // stays focusable while saving so the D-pad doesn't jump
         ) {
             val glyph = if (s.recording) RoundedCornerShape(Tokens.RecordSquareRadius) else CircleShape
             Box(Modifier.size(Tokens.Icon).clip(glyph).background(Tokens.Red))

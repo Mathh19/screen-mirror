@@ -293,7 +293,10 @@ fun RecordButton(recording: Boolean, saving: Boolean, enabled: Boolean, onClick:
             }
             // Saving keeps it enabled (focusable) so D-pad focus isn't lost; the tap is ignored instead.
             .clickable(enabled = enabled, interactionSource = interaction, indication = null, role = Role.Button) { if (!saving) onClick() }
-            .semantics { contentDescription = if (recording) "Parar gravação" else "Gravar" },
+            .semantics {
+                contentDescription = if (recording) "Parar gravação" else "Gravar"
+                if (!enabled) stateDescription = "aguarde"
+            },
         contentAlignment = Alignment.Center,
     ) {
         Box(

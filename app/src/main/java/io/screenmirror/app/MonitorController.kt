@@ -311,8 +311,10 @@ class MonitorController(private val context: Context, background: Int, private v
         work { saveSettings(settings.copy(audioDelayMs = clamped)) }
     }
 
-    fun toggleRecording() = work {
-        if (recording) { stopRecording(keepSession = true); syncRecorder() } else startRecording()
+    /** Ignored while a replay is being saved: queued behind the save, it would land on a state the user didn't see (BUG-03). */
+    fun toggleRecording() {
+        if (state.replaySaving) return
+        work { if (recording) { stopRecording(keepSession = true); syncRecorder() } else startRecording() }
     }
 
     /**
@@ -335,13 +337,22 @@ class MonitorController(private val context: Context, background: Int, private v
      * video, recording and the ring keep going (the ring drops pushes while frozen). Kept on the worker on purpose: a
      * close() can't unmap the ring under the muxer. The ring keeps its content, so a 2nd save may overlap the 1st.
      */
-    fun saveReplay() = work {
-        val rec = recorder?.takeIf { (it.replay?.bufferedUs() ?: 0L) > 0 } ?: return@work
-        if (Recorder.freeBytes() < Recorder.MIN_FREE_BYTES) {
-            ui { it.withNotice(Notice.REPLAY_LOW_STORAGE) }
-            return@work
+    fun saveReplay() {
+        if (state.replaySaving) return // a 2nd tap (PiP action) while the 1st is queued or muxing
+        // Set right away, not from the worker, so a Gravar tapped meanwhile already sees it (BUG-03).
+        state = state.copy(replaySaving = true)
+        work { saveReplayNow() }
+    }
+
+    private fun saveReplayNow() {
+        val rec = recorder?.takeIf { (it.replay?.bufferedUs() ?: 0L) > 0 } ?: run {
+            ui { it.copy(replaySaving = false) }
+            return
         }
-        ui { it.copy(replaySaving = true) }
+        if (Recorder.freeBytes() < Recorder.MIN_FREE_BYTES) {
+            ui { it.copy(replaySaving = false).withNotice(Notice.REPLAY_LOW_STORAGE) }
+            return
+        }
         val result = runCatching { rec.saveReplay() }
         val uri = result.getOrNull()
         if (uri == null) Log.w(TAG, "replay save failed", result.exceptionOrNull())
