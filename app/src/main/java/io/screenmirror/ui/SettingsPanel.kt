@@ -714,7 +714,7 @@ private fun TimerOptions(minutes: Int, enabled: Boolean, onChange: (Int) -> Unit
         TIMER_MINUTES.chunked(TIMER_COLUMNS).forEach { row ->
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Tokens.Sm)) {
                 row.forEach { m ->
-                    OptionChip(timerLabel(m), selected = minutes == m, Modifier.weight(1f), enabled = enabled, description = timerDescription(m)) { onChange(m) }
+                    OptionChip(timerLabel(m), selected = minutes == m, Modifier.weight(1f), enabled = enabled, description = timerDescription(m), horizontalPadding = Tokens.Sm) { onChange(m) }
                 }
                 repeat(TIMER_COLUMNS - row.size) { Spacer(Modifier.weight(1f)) }
             }
