@@ -31,6 +31,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -77,16 +78,20 @@ import io.screenmirror.app.MonitorController
 import io.screenmirror.app.UiState
 import io.screenmirror.domain.AUDIO_BITRATE
 import io.screenmirror.domain.Guides
+import io.screenmirror.domain.HevcFallback
 import io.screenmirror.domain.Orientation
 import io.screenmirror.domain.Preset
 import io.screenmirror.domain.PresetMode
 import io.screenmirror.domain.REPLAY_SECONDS
+import io.screenmirror.domain.RecordQuality
 import io.screenmirror.domain.ScaleMode
+import io.screenmirror.domain.TIMER_MINUTES
+import io.screenmirror.domain.VideoCodec
 import io.screenmirror.domain.VideoFormat
 import io.screenmirror.domain.VideoMode
+import io.screenmirror.domain.effectiveBitrate
 import io.screenmirror.domain.recordingSecondsLeft
 import io.screenmirror.domain.scaleBounds
-import io.screenmirror.domain.videoBitrate
 import io.screenmirror.media.AudioMonitor
 import io.screenmirror.media.Recorder
 import kotlin.math.roundToInt
@@ -98,7 +103,7 @@ private val CardShape = RoundedCornerShape(Tokens.RadiusCard)
 
 /**
  * §4.10: Ajustes → [recording notice] → QUALIDADE → TAMANHO DA IMAGEM (+ girar/espelhar) → GUIAS → SOM (+ atraso) →
- * GRAVAÇÕES → Sobre a placa → footer.
+ * GRAVAÇÕES (pasta · Ver gravações · qualidade · H.265 · timer · replay, §14.2) → Sobre a placa → footer.
  * [sheet] = bottom sheet (< 600dp) with a handle; else the full-height side panel.
  */
 @Composable
@@ -108,7 +113,8 @@ internal fun SettingsPanel(
     presets: List<PresetMode>,
     sheet: Boolean,
     modifier: Modifier,
-    onOpenLast: () -> Unit,
+    galleryFocus: FocusRequester,
+    onOpenGallery: () -> Unit,
     onClose: () -> Unit,
 ) {
     val locked = s.recording // RN-04
@@ -146,7 +152,7 @@ internal fun SettingsPanel(
             }
             if (locked) {
                 Text(
-                    "Pare a gravação para alterar qualidade, som, replay ou girar a imagem.", style = Type.Body,
+                    "Pare a gravação para mudar qualidade, som, replay, timer ou girar a imagem.", style = Type.Body,
                     modifier = Modifier.fillMaxWidth().clip(CardShape).background(Tokens.WarningFill)
                         .border(Tokens.Stroke, Tokens.WarningBorder, CardShape).padding(Tokens.Md),
                 )
@@ -190,7 +196,11 @@ internal fun SettingsPanel(
             AudioDelayRow(s.audioDelayMs, enabled = s.audioOn && s.audio != AudioMonitor.Result.NO_DEVICE, onChange = c::setAudioDelay)
 
             Section("Gravações")
-            RecordingsRow(s.lastRecording != null, onOpenLast)
+            RecordingsRow(recordBitrate(s))
+            ListButton("Ver gravações", Modifier.focusRequester(galleryFocus), onOpenGallery) // free while recording (§14.2)
+            RecordQualityOptions(s, enabled = !locked, onChange = c::setQuality)
+            if (s.hevcAvailable) HevcOption(s, enabled = !locked, onChange = c::setHevc) // §14.2: hidden, not disabled, without one
+            TimerOptions(s.timerMinutes, enabled = !locked, onChange = c::setTimer)
             ReplayOptions(s, enabled = !locked, onChange = c::setReplay) // BUG-04: locked like RN-04, it changes the encoder
             if (card != null) ListButton("Sobre a placa") { about = true } // works while recording (§12.6)
 
@@ -225,9 +235,22 @@ private fun presetIcon(p: Preset): ImageVector = when (p) {
     Preset.BEST_QUALITY -> AppIcons.Hd
 }
 
-/** §4.6 radio card: 40dp icon | name + "resolução · fps · finalidade" | 24dp radio. */
+/** §4.6 preset: name + "resolução · fps · finalidade". */
 @Composable
-private fun PresetCard(p: PresetMode, selected: Boolean, enabled: Boolean, modifier: Modifier, onClick: () -> Unit) {
+private fun PresetCard(p: PresetMode, selected: Boolean, enabled: Boolean, modifier: Modifier, onClick: () -> Unit) =
+    RadioCard(presetName(p.preset), "${p.mode.label} · ${p.fps} fps · ${presetPurpose(p.preset)}", presetIcon(p.preset), selected, enabled, modifier, onClick)
+
+/** §4.6 radio card: 40dp [icon] (optional, §14.2 drops it) | name + caption | 24dp radio. Grows with the text (§14.5). */
+@Composable
+private fun RadioCard(
+    title: String,
+    caption: String,
+    icon: ImageVector?,
+    selected: Boolean,
+    enabled: Boolean,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
     val interaction = remember { MutableInteractionSource() }
     val fill = if (selected) Modifier.background(Tokens.PresetSelected).border(Tokens.Stroke, Tokens.Violet, CardShape)
     else selectionFill(false, interaction, CardShape)
@@ -245,10 +268,10 @@ private fun PresetCard(p: PresetMode, selected: Boolean, enabled: Boolean, modif
         horizontalArrangement = Arrangement.spacedBy(Tokens.Md),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.size(Tokens.IconBox), contentAlignment = Alignment.Center) { Icon(presetIcon(p.preset), contentDescription = null, tint = accent) }
+        icon?.let { Box(Modifier.size(Tokens.IconBox), contentAlignment = Alignment.Center) { Icon(it, contentDescription = null, tint = accent) } }
         Column(Modifier.weight(1f)) {
-            Text(presetName(p.preset), style = Type.Item)
-            Text("${p.mode.label} · ${p.fps} fps · ${presetPurpose(p.preset)}", style = Type.Caption)
+            Text(title, style = Type.Item)
+            Text(caption, style = Type.Caption)
         }
         Box(
             Modifier.size(Tokens.Radio).border(Tokens.RadioStroke, if (selected) Tokens.Mint else Tokens.TextSecondary, CircleShape),
@@ -537,30 +560,108 @@ internal const val PERCENT = 100
 private const val BYTES_PER_GB = 1_000_000_000L // SI, like Android's storage settings
 private const val BYTES_PER_TENTH_GB = BYTES_PER_GB / 10
 private const val SECONDS_PER_HOUR = 3_600L
-// Estimate at 1080p60, the heaviest common mode, so the promise holds for any preset.
-private val BITRATE_1080P = videoBitrate(1920, 1080, 60) + AUDIO_BITRATE
+/** §14.2: the folder line estimates at 1080p60 (the heaviest common mode) with the chosen quality and codec. */
+internal fun recordBitrate(s: UiState): Int {
+    val codec = if (s.hevc && s.hevcAvailable && s.hevcFallback == null) VideoCodec.HEVC else VideoCodec.H264
+    return effectiveBitrate(1920, 1080, 60, s.quality, codec) + AUDIO_BITRATE
+}
 
 /** "{n} GB livres · cerca de {h} h em 1080p"; one decimal (rounded down) below 10 GB so 0,5 GB isn't "0 GB" (BUG-05). */
-internal fun storageText(freeBytes: Long): String {
-    val hours = recordingSecondsLeft(freeBytes, BITRATE_1080P) / SECONDS_PER_HOUR
+internal fun storageText(freeBytes: Long, bitsPerSecond: Int): String {
+    val hours = recordingSecondsLeft(freeBytes, bitsPerSecond) / SECONDS_PER_HOUR
     val time = if (hours >= 1) "cerca de $hours h" else "menos de 1 h"
     val tenths = freeBytes.coerceAtLeast(0) / BYTES_PER_TENTH_GB
     val gb = if (tenths < 100) "${tenths / 10},${tenths % 10}" else "${tenths / 10}"
     return "$gb GB livres · $time em 1080p"
 }
 
-/** Filmes/ScreenMirror + free space; "Abrir" opens the last recording and is hidden without one (§11). */
+/** Filmes/ScreenMirror + free space; the files themselves are in the gallery (§14.2). */
 @Composable
-private fun RecordingsRow(hasLast: Boolean, onOpenLast: () -> Unit) {
+private fun RecordingsRow(bitsPerSecond: Int) {
     val free by produceState<Long?>(null) { value = withContext(Dispatchers.IO) { runCatching { Recorder.freeBytes() }.getOrNull() } }
     Row(horizontalArrangement = Arrangement.spacedBy(Tokens.Md), verticalAlignment = Alignment.CenterVertically) {
         Icon(AppIcons.Folder, contentDescription = null, tint = Tokens.VioletText)
         Column(Modifier.weight(1f)) {
             Text("Filmes/ScreenMirror", style = Type.Item)
-            free?.let { Text(storageText(it), style = Type.Caption) }
+            free?.let { Text(storageText(it, bitsPerSecond), style = Type.Caption) }
         }
-        if (hasLast) TextAction("Abrir", Tokens.VioletText, onOpenLast)
     }
+}
+
+private fun qualityName(q: RecordQuality) = when (q) {
+    RecordQuality.ECONOMY -> "Econômica"
+    RecordQuality.STANDARD -> "Padrão"
+    RecordQuality.HIGH -> "Alta"
+}
+
+private fun qualityCaption(q: RecordQuality) = when (q) {
+    RecordQuality.ECONOMY -> "Arquivos com metade do tamanho; imagem mais suave."
+    RecordQuality.STANDARD -> "Bom para quase tudo."
+    RecordQuality.HIGH -> "Mais nítida em movimento; arquivos 50% maiores."
+}
+
+/** §14.2 / RN-17: 3 radio cards without the icon column; changing it zeroes the replay. */
+@Composable
+private fun RecordQualityOptions(s: UiState, enabled: Boolean, onChange: (RecordQuality) -> Unit) {
+    Text("Qualidade da gravação", style = Type.Item, modifier = Modifier.padding(start = Tokens.Xs))
+    Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(Tokens.Sm)) {
+        RecordQuality.entries.forEach { q ->
+            RadioCard(qualityName(q), qualityCaption(q), icon = null, selected = s.quality == q, enabled = enabled) { onChange(q) }
+        }
+    }
+    if (s.replayOn) Text("Trocar a qualidade apaga o replay guardado.", style = Type.Caption)
+}
+
+/** Why this mode records in H.264 although H.265 is on (PO: shown as a status line, never as a blocking error). */
+internal fun hevcFallbackText(fallback: HevcFallback?): String? = when (fallback) {
+    HevcFallback.MODE_UNSUPPORTED -> "O H.265 do aparelho não aceita este modo de vídeo. Nele, a gravação usa H.264."
+    HevcFallback.ENCODER_FAILED -> "O H.265 falhou neste modo de vídeo. Nele, a gravação usa H.264."
+    HevcFallback.NO_ENCODER, null -> null // NO_ENCODER: the row is hidden
+}
+
+@Composable
+private fun HevcOption(s: UiState, enabled: Boolean, onChange: (Boolean) -> Unit) {
+    SwitchRow("Arquivos menores (H.265)", s.hevc, enabled = enabled, onChange = onChange)
+    Text("Mesma imagem em arquivos menores. Alguns apps de vídeo e TVs antigas não abrem esse formato.", style = Type.Caption)
+    if (s.hevc) hevcFallbackText(s.hevcFallback)?.let { StatusLine(it, Tokens.Yellow) }
+}
+
+/** §14.2 chips: "Desligado" · "15 min" · "30 min" · "1 h" · "2 h". */
+internal fun timerLabel(minutes: Int) = when {
+    minutes <= 0 -> "Desligado"
+    minutes % MINUTES_PER_HOUR == 0 -> "${minutes / MINUTES_PER_HOUR} h"
+    else -> "$minutes min"
+}
+
+/** §14.2 contentDescription: "Timer desligado" · "15 minutos" · "1 hora" · "2 horas". */
+internal fun timerDescription(minutes: Int): String {
+    val hours = minutes / MINUTES_PER_HOUR
+    return when {
+        minutes <= 0 -> "Timer desligado"
+        minutes % MINUTES_PER_HOUR != 0 -> "$minutes minutos"
+        hours == 1 -> "1 hora"
+        else -> "$hours horas"
+    }
+}
+
+private const val MINUTES_PER_HOUR = 60
+private const val TIMER_COLUMNS = 3
+
+/** §14.2 / RN-16: single choice in a 3-column grid (3 + 2) so "Desligado" fits 360dp at 1,3× text. */
+@Composable
+private fun TimerOptions(minutes: Int, enabled: Boolean, onChange: (Int) -> Unit) {
+    Text("Parar a gravação sozinha", style = Type.Item, modifier = Modifier.padding(start = Tokens.Xs))
+    Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(Tokens.Sm)) {
+        TIMER_MINUTES.chunked(TIMER_COLUMNS).forEach { row ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Tokens.Sm)) {
+                row.forEach { m ->
+                    OptionChip(timerLabel(m), selected = minutes == m, Modifier.weight(1f), enabled = enabled, description = timerDescription(m)) { onChange(m) }
+                }
+                repeat(TIMER_COLUMNS - row.size) { Spacer(Modifier.weight(1f)) }
+            }
+        }
+    }
+    Text("Volta para Desligado quando você fecha o app.", style = Type.Caption)
 }
 
 /** §13.5 chips: "30 s" · "1 min" · "2 min". */

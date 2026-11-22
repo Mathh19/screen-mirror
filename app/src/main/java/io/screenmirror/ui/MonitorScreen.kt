@@ -155,6 +155,7 @@ fun MonitorScreen(c: MonitorController, pip: Boolean) {
     var touchedAt by remember { mutableLongStateOf(0L) }
     val rootFocus = remember { FocusRequester() }
     val settingsFocus = remember { FocusRequester() }
+    val galleryFocus = remember { FocusRequester() } // GRAVAÇÕES › "Ver gravações"
     var restoreFocus by remember { mutableStateOf(false) }
     var tvOpenedFrom by remember { mutableIntStateOf(TV_SETTINGS_BLOCK) }
     // I-02: screen-only, never remembered; back to 1× on a new mode, image size or connection (§12.2).
@@ -370,7 +371,7 @@ fun MonitorScreen(c: MonitorController, pip: Boolean) {
                 // §4.2: notices stay visible with the controls hidden.
                 s.notices.forEach { item ->
                     key(item.id) {
-                        val saved = item.notice == Notice.RECORDING_SAVED || item.notice == Notice.REPLAY_SAVED
+                        val saved = item.notice == Notice.RECORDING_SAVED || item.notice == Notice.TIMER_SAVED || item.notice == Notice.REPLAY_SAVED
                         val open = if (saved && s.lastRecording != null) openLast else null
                         NoticeCard(item, open) { c.dismissNotice(item.id) }
                     }
@@ -428,7 +429,7 @@ fun MonitorScreen(c: MonitorController, pip: Boolean) {
             ) {
                 SettingsPanel(
                     s, c, presets, sheet = true,
-                    noTaps.fillMaxWidth().heightIn(max = maxHeight * Tokens.SheetMaxHeightFraction), openLast, closePanel,
+                    noTaps.fillMaxWidth().heightIn(max = maxHeight * Tokens.SheetMaxHeightFraction), galleryFocus, openLast, closePanel,
                 )
             }
         } else {
@@ -436,7 +437,7 @@ fun MonitorScreen(c: MonitorController, pip: Boolean) {
                 panel, Modifier.align(Alignment.CenterEnd),
                 enter = slideInHorizontally(slide) { it }, exit = slideOutHorizontally(slide) { it },
             ) {
-                SettingsPanel(s, c, presets, sheet = false, noTaps.width(Tokens.SidePanelWidth).fillMaxHeight(), openLast, closePanel)
+                SettingsPanel(s, c, presets, sheet = false, noTaps.width(Tokens.SidePanelWidth).fillMaxHeight(), galleryFocus, openLast, closePanel)
             }
         }
 
@@ -737,7 +738,8 @@ private fun WideControls(
 
 @Composable
 private fun RecordingTimer(s: UiState, wide: Boolean) {
-    val secs = elapsedSeconds(s.recordingSince)
+    val now = clockMs(s.recordingSince)
+    val secs = ((now - s.recordingSince) / 1000).coerceAtLeast(0)
     val shape = RoundedCornerShape(Tokens.RadiusCard)
     Column(
         Modifier.clip(shape).background(Tokens.Surface).border(Tokens.Stroke, Tokens.Border, shape)
@@ -745,15 +747,16 @@ private fun RecordingTimer(s: UiState, wide: Boolean) {
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Text(elapsedText(secs), style = if (wide) Type.MetricWide else Type.Metric)
-        Text(spaceLeftText(s.recordingSecondsLeft - secs), style = Type.Caption)
+        Text(recordingSubline(s.timerSecondsLeft(now), s.recordingSecondsLeft - secs), style = Type.Caption)
     }
 }
 
+/** elapsedRealtime(), refreshed every [Tokens.TimerTickMs] (restarts when [key] changes). */
 @Composable
-private fun elapsedSeconds(since: Long): Long {
+private fun clockMs(key: Long): Long {
     var now by remember { mutableLongStateOf(SystemClock.elapsedRealtime()) }
-    LaunchedEffect(since) { while (true) { now = SystemClock.elapsedRealtime(); delay(Tokens.TimerTickMs) } }
-    return ((now - since) / 1000).coerceAtLeast(0)
+    LaunchedEffect(key) { while (true) { now = SystemClock.elapsedRealtime(); delay(Tokens.TimerTickMs) } }
+    return now
 }
 
 internal fun elapsedText(secs: Long) = "%02d:%02d".format(secs / 60, secs % 60)
@@ -766,6 +769,38 @@ internal fun spaceLeftText(seconds: Long): String {
         minutes < 60 -> "Espaço para ~$minutes min"
         else -> "Espaço para ~${minutes / 60} h ${minutes % 60} min"
     }
+}
+
+/** §14.2: the line under the timer is whichever ends first, the RN-16 timer ([timerLeft], null = off) or the space. */
+internal fun recordingSubline(timerLeft: Long?, spaceLeft: Long): String =
+    if (timerLeft != null && timerLeft <= spaceLeft) "Para sozinha em ${timerShort(timerLeft)}" else spaceLeftText(spaceLeft)
+
+/** §14.2 TV 4th line: "para em ~17 min". */
+internal fun tvTimerText(seconds: Long) = "para em ${timerShort(seconds)}"
+
+/** "~17 min" · "~1 h 05 min" · last minute "42 s"; always minutes, never 17:56 (it would read as a clock time). */
+private fun timerShort(seconds: Long): String {
+    val s = seconds.coerceAtLeast(0)
+    val minutes = s / 60
+    return when {
+        minutes < 1 -> "$s s"
+        minutes < 60 -> "~$minutes min"
+        else -> "~${minutes / 60} h %02d min".format(minutes % 60)
+    }
+}
+
+/** §14.2 TV stateDescription: "gravando, para sozinha em 17 minutos" · "em 1 hora e 5 minutos" · "em 42 segundos". */
+internal fun timerSpoken(seconds: Long): String {
+    val s = seconds.coerceAtLeast(0)
+    val (h, m) = s / 3600 to s % 3600 / 60
+    fun unit(n: Long, one: String, many: String) = if (n == 1L) "1 $one" else "$n $many"
+    val left = when {
+        h == 0L && m == 0L -> unit(s, "segundo", "segundos")
+        h == 0L -> unit(m, "minuto", "minutos")
+        m == 0L -> unit(h, "hora", "horas")
+        else -> "${unit(h, "hora", "horas")} e ${unit(m, "minuto", "minutos")}"
+    }
+    return "gravando, para sozinha em $left"
 }
 
 /** Lit bars (0..3) of the pill's sound meter for a linear peak level. */
@@ -890,14 +925,17 @@ private fun TvBar(
     ) {
         fun at(index: Int) = if (index == focusIndex) Modifier.focusRequester(focus) else Modifier
         val fps = if (s.appliedFps > 0) s.appliedFps else s.fps
+        val now = if (s.recording) clockMs(s.recordingSince) else 0L
+        val timerLeft = s.timerSecondsLeft(now) // §14.2: a 4th line only with the timer on
         TvBlock(
             if (s.recording) "Parar" else "Gravar",
             when {
                 s.replaySaving -> "Aguarde" // BUG-03: no toggle until the replay is saved
-                s.recording -> elapsedText(elapsedSeconds(s.recordingSince))
+                s.recording -> elapsedText(((now - s.recordingSince) / 1000).coerceAtLeast(0))
                 else -> "Pronto"
             },
             at(0), onClick = { if (!s.saving && !s.replaySaving) onRecord() }, // stays focusable while saving so the D-pad doesn't jump
+            state = timerLeft?.let(::timerSpoken), extra = timerLeft?.let(::tvTimerText),
         ) {
             val glyph = if (s.recording) RoundedCornerShape(Tokens.RecordSquareRadius) else CircleShape
             Box(Modifier.size(Tokens.Icon).clip(glyph).background(Tokens.Red))
@@ -940,6 +978,7 @@ private fun RowScope.TvBlock(
     onClick: () -> Unit,
     description: String? = null,
     state: String? = null,
+    extra: String? = null,
     icon: @Composable () -> Unit,
 ) {
     val interaction = remember { MutableInteractionSource() }
@@ -963,6 +1002,7 @@ private fun RowScope.TvBlock(
         icon()
         Text(label.uppercase(), style = Type.BlockLabel, maxLines = 1, modifier = texts)
         Text(value, style = Type.BlockValue, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = texts)
+        extra?.let { Text(it, style = Type.Caption, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = texts) }
     }
 }
 
@@ -970,6 +1010,7 @@ private fun RowScope.TvBlock(
 
 private fun noticeContent(notice: Notice): Pair<String, Color> = when (notice) {
     Notice.RECORDING_SAVED -> "Gravação salva em Filmes/ScreenMirror" to Tokens.Mint
+    Notice.TIMER_SAVED -> "Tempo do timer acabou. Gravação salva em Filmes/ScreenMirror" to Tokens.Mint
     Notice.RECORDING_FAILED -> "Não foi possível gravar nesta resolução" to Tokens.Red
     Notice.REPLAY_SAVED -> "Replay salvo em Filmes/ScreenMirror" to Tokens.Mint
     Notice.REPLAY_FAILED -> "Não foi possível salvar o replay" to Tokens.Red

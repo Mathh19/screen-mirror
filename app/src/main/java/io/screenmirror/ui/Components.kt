@@ -233,10 +233,10 @@ fun RoundButton(
 
 /** Full-width text action (e.g. "Licenças de código aberto"). */
 @Composable
-fun ListButton(text: String, onClick: () -> Unit) {
+fun ListButton(text: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val interaction = remember { MutableInteractionSource() }
     Box(
-        Modifier
+        modifier
             .fillMaxWidth()
             .defaultMinSize(minHeight = Tokens.Touch)
             .then(focusRing(interaction, ChipShape))

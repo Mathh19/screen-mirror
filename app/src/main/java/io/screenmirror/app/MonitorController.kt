@@ -48,13 +48,13 @@ import java.util.concurrent.RejectedExecutionException
 
 enum class Connection { NO_DEVICE, WAITING_PERMISSION, CONNECTING, STREAMING }
 
-enum class Notice { RECORDING_SAVED, RECORDING_FAILED, REPLAY_SAVED, REPLAY_FAILED, LOW_STORAGE, REPLAY_LOW_STORAGE, SIGNAL_LOST, NO_SUPPORTED_FORMAT, OPEN_FAILED, MODE_FAILED, PERMISSION_DENIED, FPS_ADJUSTED, TOUCH_LOCKED;
+enum class Notice { RECORDING_SAVED, TIMER_SAVED, RECORDING_FAILED, REPLAY_SAVED, REPLAY_FAILED, LOW_STORAGE, REPLAY_LOW_STORAGE, SIGNAL_LOST, NO_SUPPORTED_FORMAT, OPEN_FAILED, MODE_FAILED, PERMISSION_DENIED, FPS_ADJUSTED, TOUCH_LOCKED;
 
     /** §7.5: errors stay on screen until dismissed; the rest auto-hide. */
     val isError get() = this == RECORDING_FAILED || this == REPLAY_FAILED || this == OPEN_FAILED
 
     /** About the previous connection attempt; a new connect() clears these but keeps recording outcomes (BUG-04). */
-    val isConnection get() = this !in setOf(RECORDING_SAVED, RECORDING_FAILED, REPLAY_SAVED, REPLAY_FAILED, LOW_STORAGE, REPLAY_LOW_STORAGE, TOUCH_LOCKED)
+    val isConnection get() = this !in setOf(RECORDING_SAVED, TIMER_SAVED, RECORDING_FAILED, REPLAY_SAVED, REPLAY_FAILED, LOW_STORAGE, REPLAY_LOW_STORAGE, TOUCH_LOCKED)
 }
 
 /** One notice on screen; [detail] is the technical line, shown in mono so field failures can be reported without adb. */
@@ -517,11 +517,11 @@ class MonitorController(private val context: Context, background: Int, private v
         if (!recording || recordingSince != since) return
         val left = timerLeftMs(since, SystemClock.elapsedRealtime(), timerMinutes) ?: return
         if (left > 0) main.postDelayed({ work { checkTimer(since) } }, left)
-        else { stopRecording(keepSession = true); syncRecorder() }
+        else { stopRecording(keepSession = true, saved = Notice.TIMER_SAVED); syncRecorder() }
     }
 
-    /** [keepSession]: the encoder goes on for the replay if it still has the ring the settings want. */
-    private fun stopRecording(keepSession: Boolean) {
+    /** [keepSession]: the encoder goes on for the replay if it still has the ring the settings want. [saved] = success notice. */
+    private fun stopRecording(keepSession: Boolean, saved: Notice = Notice.RECORDING_SAVED) {
         val rec = recorder?.takeIf { recording } ?: return
         recording = false
         ui { it.copy(saving = true) }
@@ -531,7 +531,7 @@ class MonitorController(private val context: Context, background: Int, private v
         val uri = result.getOrNull()
         ui {
             val done = it.copy(recording = false, saving = false, lastRecording = uri ?: it.lastRecording)
-            if (uri != null) done.withNotice(Notice.RECORDING_SAVED)
+            if (uri != null) done.withNotice(saved)
             else done.withNotice(Notice.RECORDING_FAILED, result.exceptionOrNull()?.message ?: "arquivo vazio")
         }
     }

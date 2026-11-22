@@ -1,9 +1,15 @@
 package io.screenmirror.ui
 
+import io.screenmirror.app.UiState
+import io.screenmirror.domain.HevcFallback
+import io.screenmirror.domain.RecordQuality
+import io.screenmirror.domain.TIMER_MINUTES
 import io.screenmirror.domain.VideoFormat
 import io.screenmirror.domain.VideoMode
 import io.screenmirror.media.AudioMonitor
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SettingsPanelTest {
@@ -26,12 +32,29 @@ class SettingsPanelTest {
     }
 
     @Test fun `free space and hours at 1080p`() {
-        assertEquals("100 GB livres · cerca de 17 h em 1080p", storageText(100_000_000_000))
-        assertEquals("2,0 GB livres · menos de 1 h em 1080p", storageText(2_000_000_000))
-        assertEquals("0,9 GB livres · menos de 1 h em 1080p", storageText(999_999_999))
-        assertEquals("9,9 GB livres · cerca de 1 h em 1080p", storageText(9_999_999_999))
-        assertEquals("10 GB livres · cerca de 1 h em 1080p", storageText(10_000_000_000))
-        assertEquals("0,0 GB livres · menos de 1 h em 1080p", storageText(-1))
+        val h264 = recordBitrate(UiState())
+        assertEquals("100 GB livres · cerca de 17 h em 1080p", storageText(100_000_000_000, h264))
+        assertEquals("2,0 GB livres · menos de 1 h em 1080p", storageText(2_000_000_000, h264))
+        assertEquals("0,9 GB livres · menos de 1 h em 1080p", storageText(999_999_999, h264))
+        assertEquals("9,9 GB livres · cerca de 1 h em 1080p", storageText(9_999_999_999, h264))
+        assertEquals("10 GB livres · cerca de 1 h em 1080p", storageText(10_000_000_000, h264))
+        assertEquals("0,0 GB livres · menos de 1 h em 1080p", storageText(-1, h264))
+    }
+
+    @Test fun `the estimate follows quality and an H265 that is really in use`() {
+        val economy = UiState(quality = RecordQuality.ECONOMY)
+        assertEquals("100 GB livres · cerca de 35 h em 1080p", storageText(100_000_000_000, recordBitrate(economy)))
+        val hevc = UiState(hevc = true, hevcAvailable = true)
+        assertEquals("100 GB livres · cerca de 29 h em 1080p", storageText(100_000_000_000, recordBitrate(hevc)))
+        assertEquals(recordBitrate(UiState()), recordBitrate(hevc.copy(hevcFallback = HevcFallback.MODE_UNSUPPORTED)))
+    }
+
+    @Test fun `timer chips and why H265 is not in use`() {
+        assertEquals(listOf("Desligado", "15 min", "30 min", "1 h", "2 h"), TIMER_MINUTES.map(::timerLabel))
+        assertEquals(listOf("Timer desligado", "15 minutos", "30 minutos", "1 hora", "2 horas"), TIMER_MINUTES.map(::timerDescription))
+        assertNull(hevcFallbackText(null))
+        assertNull(hevcFallbackText(HevcFallback.NO_ENCODER))
+        assertTrue(hevcFallbackText(HevcFallback.ENCODER_FAILED)!!.endsWith("usa H.264."))
     }
 
     @Test fun `sound states of section 7_4`() {

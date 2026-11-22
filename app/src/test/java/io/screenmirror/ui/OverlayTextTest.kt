@@ -14,6 +14,19 @@ class OverlayTextTest {
         assertEquals("Espaço para menos de 1 min", spaceLeftText(-10)) // elapsed past the estimate
     }
 
+    @Test fun `the line under the timer is whichever ends first`() {
+        assertEquals("Para sozinha em ~17 min", recordingSubline(17 * 60 + 56, 3_600))
+        assertEquals("Para sozinha em ~1 h 05 min", recordingSubline(3_900, 10_000))
+        assertEquals("Para sozinha em 42 s", recordingSubline(42, 10_000))
+        assertEquals("Espaço para ~10 min", recordingSubline(3_600, 600)) // space runs out first
+        assertEquals("Espaço para ~10 min", recordingSubline(null, 600))
+        assertEquals("para em ~17 min", tvTimerText(17 * 60))
+        assertEquals("gravando, para sozinha em 17 minutos", timerSpoken(17 * 60 + 30))
+        assertEquals("gravando, para sozinha em 1 hora e 5 minutos", timerSpoken(3_900))
+        assertEquals("gravando, para sozinha em 2 horas", timerSpoken(7_200))
+        assertEquals("gravando, para sozinha em 1 segundo", timerSpoken(1))
+    }
+
     @Test fun `elapsed timer`() {
         assertEquals("00:42", elapsedText(42))
         assertEquals("61:05", elapsedText(3665))
