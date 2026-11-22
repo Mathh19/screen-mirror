@@ -368,10 +368,14 @@ fun MonitorScreen(c: MonitorController, pip: Boolean) {
             val zoomShown = (zoomHint && !locked) || zoomButton
             // §12.2 narrow: the zoom pill drops to its own row under the status pill, so notices step down below it
             // (controls hidden = no status pill, so the step also covers the pill's row).
+            // §14.4: controls hidden (or touch locked) = a mini pill where the lock sits, so an open mic is never invisible.
+            val micPill = !controls && streaming && s.micActive
             val belowZoom = when {
-                !narrow || !zoomShown -> 0.dp
-                controls -> Tokens.PillHeight
-                else -> Tokens.PillHeight * 2 + Tokens.Sm
+                !narrow -> 0.dp
+                zoomShown && controls -> Tokens.PillHeight
+                zoomShown -> Tokens.PillHeight * 2 + Tokens.Sm
+                micPill -> Tokens.PillHeight // the mini pill takes the status pill's row (spacedBy adds the Sm)
+                else -> 0.dp
             }
             val noticeStep by animateDpAsState(belowZoom, tween(Tokens.ShiftMs), label = "noticeStep")
             // Narrow: the centered pill keeps a lock-sized gap on both sides so it never reaches the lock.
@@ -394,8 +398,7 @@ fun MonitorScreen(c: MonitorController, pip: Boolean) {
             // §13.2: wide = the zoom pill sits left of Silenciar, fixed even while the button is hidden.
             val zoomRow = if (narrow) Modifier.padding(top = pillTop + Tokens.PillHeight + Tokens.Sm - touchInset)
             else besidePill.padding(end = if (tv) 0.dp else Tokens.Touch + Tokens.Sm)
-            // §14.4: controls hidden (or touch locked) = a mini pill where the lock sits, so an open mic is never invisible.
-            AnimatedVisibility(!controls && streaming && s.micActive, Modifier.align(Alignment.TopStart).padding(top = pillTop), enter = enter, exit = exit) {
+            AnimatedVisibility(micPill, Modifier.align(Alignment.TopStart).padding(top = pillTop), enter = enter, exit = exit) {
                 Pill(Modifier.clearAndSetSemantics { contentDescription = "Microfone ligado" }) {
                     if (s.recording) PulsingDot(Tokens.Red, pulsing = true)
                     MicOnIcon()
