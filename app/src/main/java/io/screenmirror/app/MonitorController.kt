@@ -654,6 +654,8 @@ class MonitorController(private val context: Context, background: Int, private v
         if (plan != null) {
             try {
                 openRecorder(plan)
+                // BUG-03: the H.264 fallback may leave no replay duration that fits; a ring-less encoder only records.
+                if (recorderPlan?.hasRing == false) { runCatching { closeRecorder() }; syncMic(session = false) }
             } catch (e: Exception) {
                 Log.w(TAG, "replay start failed", e)
                 ui { it.withNotice(Notice.REPLAY_FAILED, e.message) }
