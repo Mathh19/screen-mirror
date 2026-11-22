@@ -43,9 +43,10 @@ class OverlayTextTest {
         assertEquals(emptyList<Float>(), guideLines(Guides.SAFE_AREA))
     }
 
-    @Test fun `I-09 only replay outcomes become a Toast in the floating window`() {
+    @Test fun `I-09 only replay and timer outcomes become a Toast in the floating window`() {
         assertEquals("Replay salvo em Filmes/ScreenMirror", pipToast(Notice.REPLAY_SAVED))
         assertEquals("Não foi possível salvar o replay. Abra o app para ver o motivo.", pipToast(Notice.REPLAY_FAILED))
+        assertEquals("Tempo do timer acabou. Gravação salva em Filmes/ScreenMirror", pipToast(Notice.TIMER_SAVED)) // BUG-02
         assertEquals(null, pipToast(Notice.SIGNAL_LOST)) // waits for the app
     }
 

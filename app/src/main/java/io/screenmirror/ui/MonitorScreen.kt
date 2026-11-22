@@ -487,9 +487,10 @@ fun MonitorScreen(c: MonitorController, pip: Boolean) {
         }
     }
 }
-/** §13.4 Toast text for the notices a PiP action can cause; null = waits for the app. */
+/** §13.4 Toast text for the notices a PiP action (or the RN-16 timer) can cause; null = waits for the app. */
 internal fun pipToast(notice: Notice): String? = when (notice) {
     Notice.REPLAY_SAVED -> "Replay salvo em Filmes/ScreenMirror"
+    Notice.TIMER_SAVED -> "Tempo do timer acabou. Gravação salva em Filmes/ScreenMirror"
     Notice.REPLAY_FAILED -> "Não foi possível salvar o replay. Abra o app para ver o motivo."
     Notice.REPLAY_LOW_STORAGE -> REPLAY_LOW_STORAGE_TEXT
     else -> null
