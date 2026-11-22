@@ -454,34 +454,37 @@ private fun RenameDialog(v: SavedVideo, others: List<String>, onCancel: () -> Un
         focused -> Tokens.Violet
         else -> Tokens.Border
     }
-    Text("Nome do vídeo", style = Type.Caption)
-    BasicTextField(
-        value = field,
-        onValueChange = { if (it.text != field.text) typed = true; field = it },
-        modifier = Modifier.fillMaxWidth().focusRequester(focus).semantics { contentDescription = "Nome do vídeo" },
-        textStyle = Type.Item,
-        singleLine = true,
-        cursorBrush = SolidColor(Tokens.VioletText),
-        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-        keyboardActions = KeyboardActions(onDone = { if (canSave) onSave(field.text) }),
-        interactionSource = interaction,
-        decorationBox = { inner ->
-            Row(
-                Modifier
-                    .defaultMinSize(minHeight = Tokens.FieldMinHeight)
-                    .clip(FieldShape)
-                    .background(Tokens.Surface2)
-                    .border(if (focused) Tokens.FieldFocusStroke else Tokens.Stroke, borderColor, FieldShape)
-                    .padding(horizontal = Tokens.Md),
-                horizontalArrangement = Arrangement.spacedBy(Tokens.Xs),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Box(Modifier.weight(1f)) { inner() }
-                Text(".mp4", style = Type.Caption)
-            }
-        },
-    )
-    shown?.let { Text(renameErrorText(it), style = Type.Caption.copy(color = Tokens.Red), modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }) }
+    // §4.12: the field scrolls under a fixed Salvar/Cancelar when the keyboard leaves little room.
+    Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(Tokens.Sm)) {
+        Text("Nome do vídeo", style = Type.Caption)
+        BasicTextField(
+            value = field,
+            onValueChange = { if (it.text != field.text) typed = true; field = it },
+            modifier = Modifier.fillMaxWidth().focusRequester(focus).semantics { contentDescription = "Nome do vídeo" },
+            textStyle = Type.Item,
+            singleLine = true,
+            cursorBrush = SolidColor(Tokens.VioletText),
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+            keyboardActions = KeyboardActions(onDone = { if (canSave) onSave(field.text) }),
+            interactionSource = interaction,
+            decorationBox = { inner ->
+                Row(
+                    Modifier
+                        .defaultMinSize(minHeight = Tokens.FieldMinHeight)
+                        .clip(FieldShape)
+                        .background(Tokens.Surface2)
+                        .border(if (focused) Tokens.FieldFocusStroke else Tokens.Stroke, borderColor, FieldShape)
+                        .padding(horizontal = Tokens.Md),
+                    horizontalArrangement = Arrangement.spacedBy(Tokens.Xs),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(Modifier.weight(1f)) { inner() }
+                    Text(".mp4", style = Type.Caption)
+                }
+            },
+        )
+        shown?.let { Text(renameErrorText(it), style = Type.Caption.copy(color = Tokens.Red), modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }) }
+    }
     // ponytail: always the 2-line layout of §14.5 (Salvar full width on top), so nothing has to measure whether both fit.
     PrimaryButton("Salvar", Modifier.fillMaxWidth(), enabled = canSave) { onSave(field.text) }
     Box(Modifier.align(Alignment.End)) { TextAction("Cancelar", Tokens.VioletText, onCancel) }
@@ -492,7 +495,10 @@ private fun RenameDialog(v: SavedVideo, others: List<String>, onCancel: () -> Un
 private fun DeleteDialog(v: SavedVideo, onCancel: () -> Unit, onDelete: () -> Unit) = AppDialog("Apagar vídeo?", onCancel) {
     val cancel = remember { FocusRequester() }
     LaunchedEffect(Unit) { cancel.requestFocus() }
-    Text("‘${v.title}’ será apagado deste aparelho. Não dá para desfazer.", style = Type.Body)
+    Text(
+        "‘${v.title}’ será apagado deste aparelho. Não dá para desfazer.", style = Type.Body,
+        modifier = Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
+    )
     Row(Modifier.align(Alignment.End), horizontalArrangement = Arrangement.spacedBy(Tokens.Sm)) {
         TextAction("Cancelar", Tokens.VioletText, onCancel, Modifier.focusRequester(cancel))
         TextAction("Apagar", Tokens.Red, onDelete)

@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -87,7 +88,8 @@ internal fun AppDialog(title: String, onClose: () -> Unit, closeFocus: Boolean =
         SideEffect { window?.setDimAmount(Tokens.DialogScrimAlpha) }
         val close = remember { FocusRequester() }
         if (closeFocus) LaunchedEffect(Unit) { close.requestFocus() }
-        GlassCard(Modifier.padding(Tokens.Xxl).widthIn(max = Tokens.DialogMaxWidth), RoundedCornerShape(Tokens.RadiusSheet)) {
+        // imePadding: the card shrinks above the keyboard (rename); callers scroll their own body (weight(1f, fill = false)).
+        GlassCard(Modifier.imePadding().padding(Tokens.Xxl).widthIn(max = Tokens.DialogMaxWidth), RoundedCornerShape(Tokens.RadiusSheet)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(title, style = Type.Title, modifier = Modifier.weight(1f))
                 RoundButton("Fechar", onClick = onClose, modifier = Modifier.focusRequester(close), size = Tokens.Touch) {
