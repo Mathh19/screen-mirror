@@ -1,6 +1,7 @@
 package io.screenmirror.app
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Test
 
 class UiStateTest {
@@ -8,5 +9,14 @@ class UiStateTest {
         val all = Notice.entries.mapIndexed { i, n -> NoticeItem(n, id = i.toLong()) } // explicit id: no SystemClock on the JVM
         val kept = UiState(notices = all).withoutConnectionNotices().notices.map { it.notice }
         assertEquals(listOf(Notice.RECORDING_SAVED, Notice.RECORDING_FAILED, Notice.REPLAY_SAVED, Notice.REPLAY_FAILED, Notice.LOW_STORAGE, Notice.REPLAY_LOW_STORAGE, Notice.TOUCH_LOCKED), kept)
+    }
+
+    @Test fun `timer seconds left round up and only while recording`() {
+        val rec = UiState(recording = true, recordingSince = 10_000, timerMinutes = 15)
+        assertEquals(900L, rec.timerSecondsLeft(10_000))
+        assertEquals(1L, rec.timerSecondsLeft(10_000 + 899_001))
+        assertEquals(0L, rec.timerSecondsLeft(10_000 + 900_000))
+        assertNull(rec.copy(timerMinutes = 0).timerSecondsLeft(10_000))
+        assertNull(rec.copy(recording = false).timerSecondsLeft(10_000))
     }
 }

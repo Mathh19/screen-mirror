@@ -69,4 +69,12 @@ class RecordingEstimateTest {
         assertEquals(CodecChoice(VideoCodec.H264, fallback = HevcFallback.MODE_UNSUPPORTED), chooseCodec(true, listOf(hw.copy(fits = false))))
         assertEquals(CodecChoice(VideoCodec.H264, fallback = HevcFallback.NO_ENCODER), chooseCodec(true, emptyList()))
     }
+
+    @Test fun `timer counts down from the recording start`() {
+        assertNull(timerLeftMs(1_000, 5_000, 0))
+        assertEquals(15 * 60_000L, timerLeftMs(1_000, 1_000, 15))
+        assertEquals(60_000L, timerLeftMs(1_000, 1_000 + 14 * 60_000L, 15))
+        assertEquals(0L, timerLeftMs(1_000, 1_000 + 15 * 60_000L, 15))
+        assertEquals(0L, timerLeftMs(1_000, 1_000 + 3 * 3_600_000L, 120)) // overdue stays due
+    }
 }

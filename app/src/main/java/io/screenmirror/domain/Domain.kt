@@ -231,6 +231,13 @@ fun effectiveBitrate(width: Int, height: Int, fps: Int, quality: RecordQuality, 
     return (videoBitrate(width, height, fps).toLong() * quality.percent * hevc / 10_000).coerceAtMost(MAX_VIDEO_BITRATE.toLong()).toInt()
 }
 
+/** RN-16 timer choices in minutes, 0 = off. */
+val TIMER_MINUTES = listOf(0, 15, 30, 60, 120)
+
+/** RN-16: ms until the timer stops a recording started at [sinceMs] (same clock as [nowMs]); 0 = due, null = off. */
+fun timerLeftMs(sinceMs: Long, nowMs: Long, minutes: Int): Long? =
+    if (minutes <= 0) null else (sinceMs + minutes * 60_000L - nowMs).coerceAtLeast(0)
+
 /** Seconds of recording that fit in [freeBytes] at the target bitrates (estimate: the encoder is VBR). */
 fun recordingSecondsLeft(freeBytes: Long, bitsPerSecond: Int): Long =
     if (freeBytes <= 0 || bitsPerSecond <= 0) 0 else freeBytes * 8 / bitsPerSecond

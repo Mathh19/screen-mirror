@@ -19,6 +19,7 @@ import io.screenmirror.domain.CodecChoice
 import io.screenmirror.domain.Guides
 import io.screenmirror.domain.HevcFallback
 import io.screenmirror.domain.RecordQuality
+import io.screenmirror.domain.TIMER_MINUTES
 import io.screenmirror.domain.Orientation
 import io.screenmirror.domain.ScaleMode
 import io.screenmirror.domain.Settings
@@ -33,6 +34,7 @@ import io.screenmirror.domain.recordingSecondsLeft
 import io.screenmirror.domain.replayBytes
 import io.screenmirror.domain.replayDurations
 import io.screenmirror.domain.replaySecondsFor
+import io.screenmirror.domain.timerLeftMs
 import io.screenmirror.media.AudioMonitor
 import io.screenmirror.media.FrameRenderer
 import io.screenmirror.media.Recorder
@@ -98,6 +100,8 @@ data class UiState(
     /** Seconds the buffer holds right now (updated ~1x/s). */
     val replayBufferedSeconds: Int = 0,
     val replaySaving: Boolean = false,
+    /** RN-16: minutes, one of [TIMER_MINUTES] (0 = off). Session only, locked while recording. */
+    val timerMinutes: Int = 0,
     /** RN-17 (persisted, locked while recording): applies to the recording and the replay. */
     val quality: RecordQuality = RecordQuality.STANDARD,
     /** The user's H.265 switch; offered only when [hevcAvailable]. */
@@ -119,6 +123,10 @@ data class UiState(
 
     /** RN-13: the switch is on and some duration fits this mode, so the encoder keeps a ring. */
     val replayActive get() = replayOn && replayDurations.isNotEmpty()
+
+    /** RN-16: whole seconds (rounded up) before the timer stops this recording; null when off or not recording. */
+    fun timerSecondsLeft(nowMs: Long): Long? =
+        if (!recording) null else timerLeftMs(recordingSince, nowMs, timerMinutes)?.let { (it + 999) / 1000 }
 
     private companion object { const val MAX_NOTICES = 3 }
 }
@@ -160,6 +168,10 @@ class MonitorController(private val context: Context, background: Int, private v
     /** What [recorder] was opened with; null with no session. */
     private var recorderPlan: EncoderPlan? = null
     private var recording = false
+    /** elapsedRealtime() at the recording start; tells the RN-16 timer callback which recording it belongs to. */
+    private var recordingSince = 0L
+    /** RN-16: session only (a forgotten timer must not stop a recording in a later session). */
+    private var timerMinutes = 0
     /** RN-17: whether the option is offered at all; MediaCodecList is device-constant. */
     private val hevcAvailable by lazy { Recorder.hevcEncoders(0, 0, 0).isNotEmpty() }
     /** Mode/fps actually streaming (format included, unlike [settings]); null when stopped. */
@@ -349,6 +361,16 @@ class MonitorController(private val context: Context, background: Int, private v
         }
     }
 
+    /** RN-16: [minutes] is one of [TIMER_MINUTES]; locked while recording. */
+    fun setTimer(minutes: Int) {
+        if (state.recording || minutes !in TIMER_MINUTES) return
+        work {
+            if (recording) return@work // state.recording lags the worker (BUG-01)
+            timerMinutes = minutes
+            ui { it.copy(timerMinutes = minutes) }
+        }
+    }
+
     /** RN-17: locked while recording; a change opens a new encoder session, which zeroes the replay. */
     fun setQuality(quality: RecordQuality) = changeEncoder { it.copy(quality = quality) }
 
@@ -476,8 +498,22 @@ class MonitorController(private val context: Context, background: Int, private v
             return
         }
         recording = true
+        val since = SystemClock.elapsedRealtime()
+        recordingSince = since
         val left = recordingSecondsLeft(free, plan.bitrate + if (withAudio) AUDIO_BITRATE else 0)
-        ui { it.copy(recording = true, recordingSince = SystemClock.elapsedRealtime(), recordingSecondsLeft = left) }
+        ui { it.copy(recording = true, recordingSince = since, recordingSecondsLeft = left) }
+        checkTimer(since)
+    }
+
+    /**
+     * RN-16: stops and saves like the Parar button once due, else checks again when it should be. Re-checked against
+     * the clock because Handler delays run on uptime; a callback from an earlier recording finds another [since].
+     */
+    private fun checkTimer(since: Long) {
+        if (!recording || recordingSince != since) return
+        val left = timerLeftMs(since, SystemClock.elapsedRealtime(), timerMinutes) ?: return
+        if (left > 0) main.postDelayed({ work { checkTimer(since) } }, left)
+        else { stopRecording(keepSession = true); syncRecorder() }
     }
 
     /** [keepSession]: the encoder goes on for the replay if it still has the ring the settings want. */
