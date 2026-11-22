@@ -200,7 +200,7 @@ enum class RecordQuality(val percent: Int) { ECONOMY(50), STANDARD(100), HIGH(15
 enum class VideoCodec { H264, HEVC }
 
 /** Why H.264 is used although the user asked for H.265. */
-enum class HevcFallback { NO_ENCODER, MODE_UNSUPPORTED }
+enum class HevcFallback { NO_ENCODER, MODE_UNSUPPORTED, ENCODER_FAILED }
 
 /** One HEVC encoder on the device; [fits] = it can encode the current size and fps. */
 data class HevcEncoder(val name: String, val hardware: Boolean, val fits: Boolean)
@@ -208,12 +208,16 @@ data class HevcEncoder(val name: String, val hardware: Boolean, val fits: Boolea
 /** [encoder] = codec name to open (null = the platform's default H.264 encoder). */
 data class CodecChoice(val codec: VideoCodec, val encoder: String? = null, val fallback: HevcFallback? = null)
 
-/** RN-17: H.265 when asked for and some encoder fits the mode, hardware first; else H.264 with the reason. */
-fun chooseCodec(wantHevc: Boolean, encoders: List<HevcEncoder>): CodecChoice {
+/**
+ * RN-17: H.265 only on a hardware encoder that fits the mode (a software one can't keep up with 1080p live, PO);
+ * else H.264 with the reason. [failed] = the HEVC encoder already failed to configure/start in this mode.
+ */
+fun chooseCodec(wantHevc: Boolean, encoders: List<HevcEncoder>, failed: Boolean = false): CodecChoice {
     if (!wantHevc) return CodecChoice(VideoCodec.H264)
-    if (encoders.isEmpty()) return CodecChoice(VideoCodec.H264, fallback = HevcFallback.NO_ENCODER)
-    val pick = encoders.firstOrNull { it.fits && it.hardware } ?: encoders.firstOrNull { it.fits }
-        ?: return CodecChoice(VideoCodec.H264, fallback = HevcFallback.MODE_UNSUPPORTED)
+    val hardware = encoders.filter { it.hardware }
+    if (hardware.isEmpty()) return CodecChoice(VideoCodec.H264, fallback = HevcFallback.NO_ENCODER)
+    if (failed) return CodecChoice(VideoCodec.H264, fallback = HevcFallback.ENCODER_FAILED)
+    val pick = hardware.firstOrNull { it.fits } ?: return CodecChoice(VideoCodec.H264, fallback = HevcFallback.MODE_UNSUPPORTED)
     return CodecChoice(VideoCodec.HEVC, pick.name)
 }
 

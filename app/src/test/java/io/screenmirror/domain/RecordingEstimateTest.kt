@@ -60,14 +60,21 @@ class RecordingEstimateTest {
         assertEquals(listOf(30, 60, 120), replayDurations(effectiveBitrate(1920, 1080, 60, RecordQuality.ECONOMY, VideoCodec.H264)))
     }
 
-    @Test fun `codec choice prefers a hardware HEVC encoder that fits`() {
+    @Test fun `codec choice uses only a hardware HEVC encoder that fits`() {
         val sw = HevcEncoder("c2.android.hevc.encoder", hardware = false, fits = true)
         val hw = HevcEncoder("c2.qti.hevc.encoder", hardware = true, fits = true)
         assertEquals(CodecChoice(VideoCodec.H264), chooseCodec(false, listOf(hw)))
         assertEquals(CodecChoice(VideoCodec.HEVC, hw.name), chooseCodec(true, listOf(sw, hw)))
-        assertEquals(CodecChoice(VideoCodec.HEVC, sw.name), chooseCodec(true, listOf(sw, hw.copy(fits = false))))
-        assertEquals(CodecChoice(VideoCodec.H264, fallback = HevcFallback.MODE_UNSUPPORTED), chooseCodec(true, listOf(hw.copy(fits = false))))
+        // software never: it can't keep up with 1080p live
+        assertEquals(CodecChoice(VideoCodec.H264, fallback = HevcFallback.MODE_UNSUPPORTED), chooseCodec(true, listOf(sw, hw.copy(fits = false))))
+        assertEquals(CodecChoice(VideoCodec.H264, fallback = HevcFallback.NO_ENCODER), chooseCodec(true, listOf(sw)))
         assertEquals(CodecChoice(VideoCodec.H264, fallback = HevcFallback.NO_ENCODER), chooseCodec(true, emptyList()))
+    }
+
+    @Test fun `a HEVC encoder that failed in this mode falls back to H264`() {
+        val hw = HevcEncoder("c2.qti.hevc.encoder", hardware = true, fits = true)
+        assertEquals(CodecChoice(VideoCodec.H264, fallback = HevcFallback.ENCODER_FAILED), chooseCodec(true, listOf(hw), failed = true))
+        assertEquals(CodecChoice(VideoCodec.H264), chooseCodec(false, listOf(hw), failed = true))
     }
 
     @Test fun `timer counts down from the recording start`() {

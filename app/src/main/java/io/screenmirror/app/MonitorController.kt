@@ -23,6 +23,7 @@ import io.screenmirror.domain.TIMER_MINUTES
 import io.screenmirror.domain.Orientation
 import io.screenmirror.domain.ScaleMode
 import io.screenmirror.domain.Settings
+import io.screenmirror.domain.VideoCodec
 import io.screenmirror.domain.VideoFormat
 import io.screenmirror.domain.AUDIO_BITRATE
 import io.screenmirror.domain.VideoMode
@@ -172,8 +173,10 @@ class MonitorController(private val context: Context, background: Int, private v
     private var recordingSince = 0L
     /** RN-16: session only (a forgotten timer must not stop a recording in a later session). */
     private var timerMinutes = 0
-    /** RN-17: whether the option is offered at all; MediaCodecList is device-constant. */
-    private val hevcAvailable by lazy { Recorder.hevcEncoders(0, 0, 0).isNotEmpty() }
+    /** RN-17: offered only with a hardware HEVC encoder (PO); MediaCodecList is device-constant. */
+    private val hevcAvailable by lazy { Recorder.hevcEncoders(0, 0, 0).any { it.hardware } }
+    /** Mode/fps where the HEVC encoder failed to configure/start: it records in H.264 there for the rest of the session. */
+    private var hevcFailedIn: Pair<VideoMode, Int>? = null
     /** Mode/fps actually streaming (format included, unlike [settings]); null when stopped. */
     private var active: Pair<VideoMode, Int>? = null
     private var settings = loadSettings()
@@ -500,7 +503,8 @@ class MonitorController(private val context: Context, background: Int, private v
         recording = true
         val since = SystemClock.elapsedRealtime()
         recordingSince = since
-        val left = recordingSecondsLeft(free, plan.bitrate + if (withAudio) AUDIO_BITRATE else 0)
+        val bitrate = recorderPlan?.bitrate ?: plan.bitrate // openRecorder may have fallen back to H.264
+        val left = recordingSecondsLeft(free, bitrate + if (withAudio) AUDIO_BITRATE else 0)
         ui { it.copy(recording = true, recordingSince = since, recordingSecondsLeft = left) }
         checkTimer(since)
     }
@@ -540,7 +544,8 @@ class MonitorController(private val context: Context, background: Int, private v
     /** Null when not streaming; no ring when replay is off or no duration fits. */
     private fun encoderPlan(): EncoderPlan? {
         val (mode, fps) = active ?: return null
-        val codec = chooseCodec(settings.hevc, if (settings.hevc) Recorder.hevcEncoders(mode.width, mode.height, fps) else emptyList())
+        val encoders = if (settings.hevc) Recorder.hevcEncoders(mode.width, mode.height, fps) else emptyList()
+        val codec = chooseCodec(settings.hevc, encoders, failed = hevcFailedIn == active)
         val bitrate = effectiveBitrate(mode.width, mode.height, fps, settings.quality, codec.codec)
         val seconds = if (settings.replayOn) replaySecondsFor(replayDurations(bitrate), settings.replaySeconds) else null
         return EncoderPlan(bitrate, codec, seconds?.let { replayBytes(bitrate, it).toInt() } ?: 0, seconds ?: 0)
@@ -564,8 +569,20 @@ class MonitorController(private val context: Context, background: Int, private v
         publishEncoder()
     }
 
-    /** Throws MediaCodec/ashmem errors (encoder can't do this size, no memory). */
-    private fun openRecorder(plan: EncoderPlan): Recorder {
+    /**
+     * Throws MediaCodec/ashmem errors (encoder can't do this size, no memory). An HEVC encoder that fails falls back to
+     * H.264 in this mode without an error notice (PO): [UiState.hevcFallback] tells why.
+     */
+    private fun openRecorder(plan: EncoderPlan): Recorder = try {
+        newRecorder(plan)
+    } catch (e: Exception) {
+        if (plan.codec.codec != VideoCodec.HEVC) throw e
+        Log.w(TAG, "hevc encoder ${plan.codec.encoder} failed, using h264", e)
+        hevcFailedIn = active
+        newRecorder(checkNotNull(encoderPlan())).also { publishEncoder() }
+    }
+
+    private fun newRecorder(plan: EncoderPlan): Recorder {
         val (mode, fps) = checkNotNull(active) { "not streaming" }
         val rec = Recorder(
             context, mode.width, mode.height, fps, plan.bitrate, plan.codec, audio.isRunning, renderer.orientation, plan.ringBytes, plan.ringSeconds,
