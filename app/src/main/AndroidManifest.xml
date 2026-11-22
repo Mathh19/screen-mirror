@@ -18,6 +18,14 @@
         android:protectionLevel="signature" />
     <uses-permission android:name="io.screenmirror.permission.INTERNAL_BROADCAST" />
 
+    <!-- I-17: lets the gallery hide Compartilhar when nothing can receive a video (package visibility, API 30+). -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.SEND" />
+            <data android:mimeType="video/mp4" />
+        </intent>
+    </queries>
+
     <application
         android:allowBackup="false"
         android:dataExtractionRules="@xml/data_extraction_rules"

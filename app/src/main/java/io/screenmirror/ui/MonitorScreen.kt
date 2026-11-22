@@ -1,9 +1,7 @@
 package io.screenmirror.ui
 
 import android.app.Activity
-import android.content.ActivityNotFoundException
 import android.content.Context
-import android.content.Intent
 import android.net.Uri
 import android.os.SystemClock
 import android.view.SurfaceHolder
@@ -131,6 +129,7 @@ import io.screenmirror.domain.signalHealth
 import io.screenmirror.domain.swipeLevel
 import io.screenmirror.media.AudioMonitor
 import io.screenmirror.media.FrameRenderer
+import io.screenmirror.media.uri
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -156,6 +155,12 @@ fun MonitorScreen(c: MonitorController, pip: Boolean) {
     val rootFocus = remember { FocusRequester() }
     val settingsFocus = remember { FocusRequester() }
     val galleryFocus = remember { FocusRequester() } // GRAVAÇÕES › "Ver gravações"
+    val thumbFocus = remember { FocusRequester() } // overlay "última gravação"
+    // I-17 / B-24: the newest video comes from MediaStore, so it survives sessions; a new save refreshes the list.
+    val library = remember { Library(context.contentResolver) }
+    LaunchedEffect(s.lastRecording) { library.reload() }
+    var gallery by remember { mutableStateOf(false) }
+    var galleryFrom by remember { mutableStateOf<FocusRequester?>(null) }
     var restoreFocus by remember { mutableStateOf(false) }
     var tvOpenedFrom by remember { mutableIntStateOf(TV_SETTINGS_BLOCK) }
     // I-02: screen-only, never remembered; back to 1× on a new mode, image size or connection (§12.2).
@@ -181,14 +186,14 @@ fun MonitorScreen(c: MonitorController, pip: Boolean) {
 
     // RF-07: controls hide after a timeout (even with D-pad focus on one), never while the panel is open or without signal.
     // Notices are not part of the controls (§4.2), so an error waiting for ✕ no longer pins them.
-    LaunchedEffect(overlay, panel, touchedAt, streaming) {
-        if (overlay && !panel && streaming) {
+    LaunchedEffect(overlay, panel, touchedAt, streaming, gallery) {
+        if (overlay && !panel && !gallery && streaming) {
             delay(Tokens.OverlayTimeoutMs)
             overlay = false
         }
     }
     // CA-05: hidden controls can't hold focus; park it on the root so any D-pad key reaches onPreviewKeyEvent.
-    LaunchedEffect(overlay) { if (!overlay) rootFocus.requestFocus() }
+    LaunchedEffect(overlay) { if (!overlay && !gallery) rootFocus.requestFocus() }
     LaunchedEffect(streaming) { if (!streaming) panel = false } // the panel never reopens by itself on reconnect
     BackHandler(enabled = panel) { panel = false; restoreFocus = true }
     // CA-05: closing the panel from inside it hands focus back to what opened it (composed again in this same frame).
@@ -198,7 +203,16 @@ fun MonitorScreen(c: MonitorController, pip: Boolean) {
     val touch = { touchedAt = SystemClock.elapsedRealtime() }
     val togglePanel = { panel = !panel; touch() }
     val closePanel = { panel = false; restoreFocus = true }
-    val openLast = { s.lastRecording?.let { openVideo(context, it) }; Unit }
+    val openLast = { s.lastRecording?.let { if (!openVideo(context, it)) c.showNotice(Notice.NO_PLAYER) }; Unit }
+    val openGallery = { from: FocusRequester -> galleryFrom = from; gallery = true; touch(); scope.launch { library.reload() }; Unit }
+    BackHandler(enabled = gallery) { gallery = false } // registered after the panel's, so it wins while both are open
+    // §14.3: closing hands the focus back to what opened it; if that is gone (last video deleted), to Ajustes or the root.
+    LaunchedEffect(gallery) {
+        if (gallery) return@LaunchedEffect
+        val from = galleryFrom ?: return@LaunchedEffect
+        galleryFrom = null
+        listOf(from, settingsFocus, rootFocus).firstOrNull { runCatching { it.requestFocus() }.isSuccess }
+    }
     // I-07: never remembered, the app always opens unlocked (PO). Touch only: keys, Back and the D-pad keep working.
     var locked by remember { mutableStateOf(false) }
     var unlockHintAt by remember { mutableLongStateOf(0L) }
@@ -225,7 +239,7 @@ fun MonitorScreen(c: MonitorController, pip: Boolean) {
     var toastedUpTo by remember { mutableLongStateOf(0L) }
     LaunchedEffect(pip) {
         if (!pip) return@LaunchedEffect
-        panel = false; overlay = false; resetJob?.cancel(); zoom = Zoom()
+        panel = false; overlay = false; gallery = false; resetJob?.cancel(); zoom = Zoom()
         unlockHintAt = 0L; unlockHint = false; swipeShown = false; scaleHint = false; zoomHint = false
         toastedUpTo = SystemClock.elapsedRealtimeNanos() // NoticeItem ids are creation times
     }
@@ -368,14 +382,8 @@ fun MonitorScreen(c: MonitorController, pip: Boolean) {
                     StatusPill(s, narrow, showFps = !(narrow && density.fontScale > Tokens.PillFpsMaxFontScale))
                 }
                 if (noticeStep > 0.dp && s.notices.isNotEmpty()) Spacer(Modifier.height(noticeStep))
-                // §4.2: notices stay visible with the controls hidden.
-                s.notices.forEach { item ->
-                    key(item.id) {
-                        val saved = item.notice == Notice.RECORDING_SAVED || item.notice == Notice.TIMER_SAVED || item.notice == Notice.REPLAY_SAVED
-                        val open = if (saved && s.lastRecording != null) openLast else null
-                        NoticeCard(item, open) { c.dismissNotice(item.id) }
-                    }
-                }
+                // §4.2: notices stay visible with the controls hidden; over the gallery they are drawn by it (§14.3).
+                if (!gallery) Notices(s, c, openLast)
             }
             // §12.2: 48dp targets centered on the pill's 40dp row (narrow: the zoom pill on the row below it).
             val touchInset = (Tokens.Touch - Tokens.PillHeight) / 2
@@ -397,6 +405,9 @@ fun MonitorScreen(c: MonitorController, pip: Boolean) {
             AnimatedVisibility(zoomShown, Modifier.align(Alignment.TopEnd).then(clearPanel).then(zoomRow), enter = enter, exit = exit) {
                 ZoomIndicator(zoom.scale, onReset = if (zoomButton) resetZoom else null)
             }
+            // §14: the thumbnail is the newest video and opens the gallery; the TV reaches it from the panel only.
+            val last = library.videos?.firstOrNull()?.uri
+            val onLast = { openGallery(thumbFocus) }
             val bottom = when {
                 compact -> Alignment.BottomCenter
                 tv -> Alignment.BottomCenter
@@ -410,8 +421,8 @@ fun MonitorScreen(c: MonitorController, pip: Boolean) {
             ) {
                 when {
                     tv -> TvBar(s, preset, tvOpenedFrom, settingsFocus, c::toggleRecording, { c.setMuted(!s.muted) }, c::saveReplay) { index -> tvOpenedFrom = index; panel = true; touch() }
-                    compact -> PhoneControls(s, settingsFocus, togglePanel, c::toggleRecording, openLast, c::saveReplay)
-                    else -> WideControls(s, narrow, panel, settingsFocus, togglePanel, c::toggleRecording, openLast, c::saveReplay)
+                    compact -> PhoneControls(s, last, thumbFocus, settingsFocus, togglePanel, c::toggleRecording, onLast, c::saveReplay)
+                    else -> WideControls(s, last, thumbFocus, narrow, panel, settingsFocus, togglePanel, c::toggleRecording, onLast, c::saveReplay)
                 }
             }
         }
@@ -429,7 +440,7 @@ fun MonitorScreen(c: MonitorController, pip: Boolean) {
             ) {
                 SettingsPanel(
                     s, c, presets, sheet = true,
-                    noTaps.fillMaxWidth().heightIn(max = maxHeight * Tokens.SheetMaxHeightFraction), galleryFocus, openLast, closePanel,
+                    noTaps.fillMaxWidth().heightIn(max = maxHeight * Tokens.SheetMaxHeightFraction), galleryFocus, { openGallery(galleryFocus) }, closePanel,
                 )
             }
         } else {
@@ -437,8 +448,13 @@ fun MonitorScreen(c: MonitorController, pip: Boolean) {
                 panel, Modifier.align(Alignment.CenterEnd),
                 enter = slideInHorizontally(slide) { it }, exit = slideOutHorizontally(slide) { it },
             ) {
-                SettingsPanel(s, c, presets, sheet = false, noTaps.width(Tokens.SidePanelWidth).fillMaxHeight(), galleryFocus, openLast, closePanel)
+                SettingsPanel(s, c, presets, sheet = false, noTaps.width(Tokens.SidePanelWidth).fillMaxHeight(), galleryFocus, { openGallery(galleryFocus) }, closePanel)
             }
+        }
+
+        // §14.3: over the video and the panel, under the touch lock; it fades in and the session goes on behind it.
+        AnimatedVisibility(gallery, enter = fadeIn(tween(Tokens.FadeInMs, easing = Tokens.FadeInEasing)), exit = fadeOut(tween(Tokens.FadeOutMs))) {
+            GalleryScreen(s, library, margin, onNotice = c::showNotice, onClose = { gallery = false }) { Notices(s, c, openLast) }
         }
 
         // §12.4: locked = one transparent layer over everything that eats every touch and only shows the unlock hint.
@@ -470,16 +486,6 @@ internal fun pipToast(notice: Notice): String? = when (notice) {
 }
 
 private const val REPLAY_LOW_STORAGE_TEXT = "Pouco espaço livre. O replay precisa de pelo menos 500 MB."
-
-/**
- * §4.5: hands the saved file to the gallery/player. Our own MediaStore Uri, read grant only.
- * NO_USER_ACTION: opening the player is not "leaving the app", so it doesn't float the video (RN-14).
- */
-private fun openVideo(context: Context, uri: Uri) {
-    val intent = Intent(Intent.ACTION_VIEW).setDataAndType(uri, "video/mp4")
-        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NO_USER_ACTION)
-    try { context.startActivity(intent) } catch (e: ActivityNotFoundException) { } // no player installed: nothing to do
-}
 
 @Composable
 private fun VideoSurface(renderer: FrameRenderer) = AndroidView(
@@ -687,6 +693,8 @@ private fun SaveReplayButton(s: UiState, onSave: () -> Unit) = ReplayButton(s.re
 @Composable
 private fun PhoneControls(
     s: UiState,
+    last: Uri?,
+    lastFocus: FocusRequester,
     settingsFocus: FocusRequester,
     onSettings: () -> Unit,
     onRecord: () -> Unit,
@@ -705,7 +713,7 @@ private fun PhoneControls(
         Box(Modifier.weight(1f), contentAlignment = Alignment.Center) { if (s.replayActive) SaveReplayButton(s, onSaveReplay) }
         RecordButton(s.recording, s.saving, enabled = !s.replaySaving, onClick = onRecord)
         Spacer(Modifier.weight(1f))
-        s.lastRecording?.let { LastRecordingButton(it, onOpenLast) } ?: Spacer(Modifier.size(Tokens.Thumbnail)) // keeps Gravar centered
+        last?.let { LastRecordingButton(it, Modifier.focusRequester(lastFocus), onOpenLast) } ?: Spacer(Modifier.size(Tokens.Thumbnail)) // keeps Gravar centered
     }
 }
 
@@ -716,6 +724,8 @@ private fun PhoneControls(
 @Composable
 private fun WideControls(
     s: UiState,
+    last: Uri?,
+    lastFocus: FocusRequester,
     narrow: Boolean,
     panel: Boolean,
     settingsFocus: FocusRequester,
@@ -728,7 +738,7 @@ private fun WideControls(
     Row(horizontalArrangement = Arrangement.spacedBy(Tokens.Lg), verticalAlignment = Alignment.CenterVertically) {
         if (s.recording && !narrow) RecordingTimer(s, wide = true)
         if (!(narrow && panel)) {
-            s.lastRecording?.let { LastRecordingButton(it, onOpenLast) }
+            last?.let { LastRecordingButton(it, Modifier.focusRequester(lastFocus), onOpenLast) }
             SettingsButton(settingsFocus, onSettings)
         }
         if (s.replayActive) SaveReplayButton(s, onSaveReplay)
@@ -753,7 +763,7 @@ private fun RecordingTimer(s: UiState, wide: Boolean) {
 
 /** elapsedRealtime(), refreshed every [Tokens.TimerTickMs] (restarts when [key] changes). */
 @Composable
-private fun clockMs(key: Long): Long {
+internal fun clockMs(key: Long): Long {
     var now by remember { mutableLongStateOf(SystemClock.elapsedRealtime()) }
     LaunchedEffect(key) { while (true) { now = SystemClock.elapsedRealtime(); delay(Tokens.TimerTickMs) } }
     return now
@@ -1023,6 +1033,25 @@ private fun noticeContent(notice: Notice): Pair<String, Color> = when (notice) {
     Notice.PERMISSION_DENIED -> "Permissão negada. Desconecte e conecte a placa para tentar de novo." to Tokens.Yellow
     Notice.FPS_ADJUSTED -> "A placa não aceitou essa taxa de quadros" to Tokens.Yellow
     Notice.TOUCH_LOCKED -> "Toque travado. Toque e segure o cadeado por 2 s para destravar." to Tokens.Mint
+    Notice.VIDEO_DELETED -> "Vídeo apagado." to Tokens.Mint
+    Notice.DELETE_FAILED -> "Não foi possível apagar este vídeo." to Tokens.Yellow
+    Notice.RENAME_FAILED -> "Não foi possível renomear este vídeo." to Tokens.Yellow
+    Notice.NO_PLAYER -> "Nenhum app instalado abre este vídeo." to Tokens.Yellow
+}
+
+/** §4.2 stack, newest last; a saved recording or replay offers "Abrir" (the video itself, not the gallery). */
+@Composable
+private fun Notices(s: UiState, c: MonitorController, openLast: () -> Unit) = Column(
+    horizontalAlignment = Alignment.CenterHorizontally,
+    verticalArrangement = Arrangement.spacedBy(Tokens.Sm),
+) {
+    s.notices.forEach { item ->
+        key(item.id) {
+            val saved = item.notice == Notice.RECORDING_SAVED || item.notice == Notice.TIMER_SAVED || item.notice == Notice.REPLAY_SAVED
+            val open = if (saved && s.lastRecording != null) openLast else null
+            NoticeCard(item, open) { c.dismissNotice(item.id) }
+        }
+    }
 }
 
 /** Errors wait for ✕; the rest leave after 4 s. [onOpen] adds the "Abrir" action (saved recording). */

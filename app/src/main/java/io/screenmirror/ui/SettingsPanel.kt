@@ -206,7 +206,7 @@ internal fun SettingsPanel(
 
             Column(Modifier.padding(top = Tokens.Sm)) {
                 Text("${stringResource(R.string.app_name)} ${appVersion()}", style = Type.Caption)
-                TextAction("Licenças de código aberto", Tokens.VioletText) { licenses = true }
+                TextAction("Licenças de código aberto", Tokens.VioletText, { licenses = true })
             }
         }
     }

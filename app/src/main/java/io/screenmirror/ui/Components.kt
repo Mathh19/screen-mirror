@@ -37,7 +37,6 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -250,10 +249,10 @@ fun ListButton(text: String, modifier: Modifier = Modifier, onClick: () -> Unit)
 
 /** Inline text action inside a notice (e.g. "Abrir"), 48dp target. */
 @Composable
-fun TextAction(text: String, color: Color, onClick: () -> Unit) {
+fun TextAction(text: String, color: Color, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val interaction = remember { MutableInteractionSource() }
     Box(
-        Modifier
+        modifier
             .defaultMinSize(minWidth = Tokens.Touch, minHeight = Tokens.Touch)
             .then(focusRing(interaction, ChipShape))
             .clip(ChipShape)
@@ -369,9 +368,9 @@ fun ReplayButton(seconds: Int, duration: Int, saving: Boolean, onClick: () -> Un
 
 private const val RING_TOP = -90f
 
-/** §4.5: last recording, 56dp; thumbnail when the system can make one, play icon on top. */
+/** §14 (replaces §4.5): newest video, 56dp; thumbnail when the system can make one, VideoLibrary on top. Opens the gallery. */
 @Composable
-fun LastRecordingButton(uri: Uri, onClick: () -> Unit) {
+fun LastRecordingButton(uri: Uri, modifier: Modifier, onClick: () -> Unit) {
     val context = LocalContext.current
     val px = with(LocalDensity.current) { Tokens.Thumbnail.roundToPx() }
     var thumb by remember(uri) { mutableStateOf<ImageBitmap?>(null) }
@@ -383,18 +382,18 @@ fun LastRecordingButton(uri: Uri, onClick: () -> Unit) {
     val interaction = remember { MutableInteractionSource() }
     val shape = RoundedCornerShape(Tokens.RadiusThumbnail)
     Box(
-        Modifier
+        modifier
             .size(Tokens.Thumbnail)
             .then(focusRing(interaction, shape))
             .clip(shape)
             .background(Tokens.Surface)
             .clickable(interactionSource = interaction, indication = null, role = Role.Button, onClick = onClick)
-            .semantics { contentDescription = "Abrir última gravação" },
+            .semantics { contentDescription = "Ver gravações" },
         contentAlignment = Alignment.Center,
     ) {
         thumb?.let { Image(it, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.matchParentSize()) }
         Box(Modifier.matchParentSize().border(Tokens.ThumbnailStroke, Tokens.Text, shape))
-        Icon(Icons.Filled.PlayArrow, contentDescription = null, tint = Tokens.Text)
+        Icon(AppIcons.VideoLibrary, contentDescription = null, tint = Tokens.Text)
     }
 }
 
@@ -436,17 +435,18 @@ fun SignalRing(icon: ImageVector?, spinning: Boolean, modifier: Modifier) = Box(
 
 /** Main call to action (onboarding "Continuar"): violetStrong, white text, 56dp, fully rounded. [icon] leads in mint (§12.6 ✓). */
 @Composable
-fun PrimaryButton(text: String, modifier: Modifier = Modifier, icon: ImageVector? = null, onClick: () -> Unit) {
+fun PrimaryButton(text: String, modifier: Modifier = Modifier, icon: ImageVector? = null, enabled: Boolean = true, onClick: () -> Unit) {
     val interaction = remember { MutableInteractionSource() }
     val (_, scale) = pressScale(interaction)
     Box(
         modifier
             .defaultMinSize(minWidth = Tokens.PrimaryButtonMinWidth, minHeight = Tokens.PrimaryButtonHeight)
+            .alpha(if (enabled) 1f else Tokens.DisabledAlpha)
             .graphicsLayer { scaleX = scale; scaleY = scale }
             .then(focusRing(interaction, CircleShape))
             .clip(CircleShape)
             .background(Tokens.VioletStrong)
-            .clickable(interactionSource = interaction, indication = null, role = Role.Button, onClick = onClick)
+            .clickable(enabled = enabled, interactionSource = interaction, indication = null, role = Role.Button, onClick = onClick)
             .padding(horizontal = Tokens.Xxl),
         contentAlignment = Alignment.Center,
     ) {
