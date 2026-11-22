@@ -7,6 +7,7 @@ import android.graphics.Paint
 import android.graphics.Rect
 import android.media.MediaCodec
 import android.media.MediaCodecInfo
+import android.media.MediaCodecList
 import android.media.MediaFormat
 import android.media.MediaMuxer
 import android.net.Uri
@@ -18,8 +19,10 @@ import android.os.StatFs
 import android.provider.MediaStore
 import android.view.Surface
 import io.screenmirror.domain.AUDIO_BITRATE
+import io.screenmirror.domain.CodecChoice
+import io.screenmirror.domain.HevcEncoder
 import io.screenmirror.domain.Orientation
-import io.screenmirror.domain.videoBitrate
+import io.screenmirror.domain.VideoCodec
 import java.io.IOException
 import java.nio.ByteBuffer
 import java.text.SimpleDateFormat
@@ -44,7 +47,7 @@ internal fun audioSync(ptsUs: Long, nowUs: Long): AudioSync = when {
 }
 
 /**
- * ADR-007 encoder session: H.264 (frames drawn on the encoder's input surface) + AAC (PCM tee), feeding a recording
+ * ADR-007 encoder session: H.264 or H.265 (RN-17; frames drawn on the encoder's input surface) + AAC (PCM tee), feeding a recording
  * (MP4 from the next keyframe, RN-05) and, when replay is on, the [replay] ring (RN-13). Files go to
  * Movies/ScreenMirror via MediaStore (S-08).
  * Thread model: drawFrame() from the decode thread, writeAudio() from the audio thread, everything else from the worker.
@@ -54,6 +57,9 @@ class Recorder(
     private val width: Int,
     private val height: Int,
     fps: Int,
+    /** RN-17: video bits/s and codec, fixed for the session (changing them opens a new one). */
+    bitrate: Int,
+    codec: CodecChoice,
     val withAudio: Boolean,
     /** I-01. Read per frame; the UI locks it while recording (§12.1), the replay just follows it. */
     @Volatile var orientation: Orientation,
@@ -94,11 +100,12 @@ class Recorder(
         var memory: SharedMemory? = null
         var map: ByteBuffer? = null
         try {
-            videoCodec = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_VIDEO_AVC)
+            val mime = if (codec.codec == VideoCodec.HEVC) MediaFormat.MIMETYPE_VIDEO_HEVC else MediaFormat.MIMETYPE_VIDEO_AVC
+            videoCodec = codec.encoder?.let(MediaCodec::createByCodecName) ?: MediaCodec.createEncoderByType(mime)
             videoCodec.configure(
-                MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, width, height).apply {
+                MediaFormat.createVideoFormat(mime, width, height).apply {
                     setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface)
-                    setInteger(MediaFormat.KEY_BIT_RATE, videoBitrate(width, height, fps))
+                    setInteger(MediaFormat.KEY_BIT_RATE, bitrate)
                     setInteger(MediaFormat.KEY_FRAME_RATE, fps)
                     setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 1) // ADR-007: replay cuts on 1 s GOPs
                 },
@@ -353,6 +360,20 @@ class Recorder(
     companion object {
         /** RN-08 threshold. */
         const val MIN_FREE_BYTES = 500L * 1024 * 1024
+
+        /**
+         * RN-17: the device's HEVC encoders that take surface input; [HevcEncoder.fits] = can do [width]×[height]@[fps]
+         * (false for 0×0). MediaCodecList caches the codec infos after the first call, so this is cheap.
+         */
+        fun hevcEncoders(width: Int, height: Int, fps: Int): List<HevcEncoder> =
+            MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos.filter { info ->
+                info.isEncoder && !info.isAlias && info.supportedTypes.any { it.equals(MediaFormat.MIMETYPE_VIDEO_HEVC, ignoreCase = true) }
+            }.mapNotNull { info ->
+                val caps = runCatching { info.getCapabilitiesForType(MediaFormat.MIMETYPE_VIDEO_HEVC) }.getOrNull() ?: return@mapNotNull null
+                if (MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface !in caps.colorFormats) return@mapNotNull null
+                val fits = width > 0 && caps.videoCapabilities?.areSizeAndRateSupported(width, height, fps.toDouble()) == true
+                HevcEncoder(info.name, info.isHardwareAccelerated, fits)
+            }
 
         @Suppress("DEPRECATION") // StatFs only needs the shared storage path
         fun freeBytes(): Long = StatFs(Environment.getExternalStorageDirectory().path).availableBytes

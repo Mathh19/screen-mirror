@@ -52,6 +52,9 @@ data class Settings(
     /** RN-13: off by default (keeps the encoder running). */
     val replayOn: Boolean = false,
     val replaySeconds: Int = 30,
+    /** RN-17: recording and replay, since they share the encoder (ADR-007). */
+    val quality: RecordQuality = RecordQuality.STANDARD,
+    val hevc: Boolean = false,
 )
 
 /** I-20 "Sobre a placa". [name] arrives sanitized (SEC-03); [uvcVersion] is BCD (0x0100 = 1.00). */
@@ -187,9 +190,46 @@ fun signalHealth(measuredFps: Int, targetFps: Int): SignalHealth? = when {
 
 /** H.264 bitrate the recorder asks for (bits/s): ~0.1 bit per pixel per frame, clamped. */
 fun videoBitrate(width: Int, height: Int, fps: Int): Int =
-    (width.toLong() * height * fps / 10).coerceIn(2_000_000, 40_000_000).toInt()
+    (width.toLong() * height * fps / 10).coerceIn(2_000_000, MAX_VIDEO_BITRATE.toLong()).toInt()
 
 const val AUDIO_BITRATE = 128_000
+
+/** RN-17 choices over [videoBitrate], in display order. */
+enum class RecordQuality(val percent: Int) { ECONOMY(50), STANDARD(100), HIGH(150) }
+
+enum class VideoCodec { H264, HEVC }
+
+/** Why H.264 is used although the user asked for H.265. */
+enum class HevcFallback { NO_ENCODER, MODE_UNSUPPORTED }
+
+/** One HEVC encoder on the device; [fits] = it can encode the current size and fps. */
+data class HevcEncoder(val name: String, val hardware: Boolean, val fits: Boolean)
+
+/** [encoder] = codec name to open (null = the platform's default H.264 encoder). */
+data class CodecChoice(val codec: VideoCodec, val encoder: String? = null, val fallback: HevcFallback? = null)
+
+/** RN-17: H.265 when asked for and some encoder fits the mode, hardware first; else H.264 with the reason. */
+fun chooseCodec(wantHevc: Boolean, encoders: List<HevcEncoder>): CodecChoice {
+    if (!wantHevc) return CodecChoice(VideoCodec.H264)
+    if (encoders.isEmpty()) return CodecChoice(VideoCodec.H264, fallback = HevcFallback.NO_ENCODER)
+    val pick = encoders.firstOrNull { it.fits && it.hardware } ?: encoders.firstOrNull { it.fits }
+        ?: return CodecChoice(VideoCodec.H264, fallback = HevcFallback.MODE_UNSUPPORTED)
+    return CodecChoice(VideoCodec.HEVC, pick.name)
+}
+
+const val MAX_VIDEO_BITRATE = 40_000_000
+
+/**
+ * RN-17: H.265 gets this share of the H.264 bitrate (~40 % fewer bits for the same image: "Arquivos menores").
+ * ponytail: one fixed ratio; per-resolution ratios if field tests show 4K needs more.
+ */
+const val HEVC_PERCENT = 60
+
+/** RN-17: bitrate the encoder asks for (bits/s): [videoBitrate] × quality (× [HEVC_PERCENT] for H.265), at most 40 Mb/s. */
+fun effectiveBitrate(width: Int, height: Int, fps: Int, quality: RecordQuality, codec: VideoCodec): Int {
+    val hevc = if (codec == VideoCodec.HEVC) HEVC_PERCENT else 100
+    return (videoBitrate(width, height, fps).toLong() * quality.percent * hevc / 10_000).coerceAtMost(MAX_VIDEO_BITRATE.toLong()).toInt()
+}
 
 /** Seconds of recording that fit in [freeBytes] at the target bitrates (estimate: the encoder is VBR). */
 fun recordingSecondsLeft(freeBytes: Long, bitsPerSecond: Int): Long =

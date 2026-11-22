@@ -15,7 +15,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import io.screenmirror.domain.CardInfo
+import io.screenmirror.domain.CodecChoice
 import io.screenmirror.domain.Guides
+import io.screenmirror.domain.HevcFallback
+import io.screenmirror.domain.RecordQuality
 import io.screenmirror.domain.Orientation
 import io.screenmirror.domain.ScaleMode
 import io.screenmirror.domain.Settings
@@ -23,12 +26,13 @@ import io.screenmirror.domain.VideoFormat
 import io.screenmirror.domain.AUDIO_BITRATE
 import io.screenmirror.domain.VideoMode
 import io.screenmirror.domain.REPLAY_SECONDS
+import io.screenmirror.domain.chooseCodec
+import io.screenmirror.domain.effectiveBitrate
 import io.screenmirror.domain.pickMode
 import io.screenmirror.domain.recordingSecondsLeft
 import io.screenmirror.domain.replayBytes
 import io.screenmirror.domain.replayDurations
 import io.screenmirror.domain.replaySecondsFor
-import io.screenmirror.domain.videoBitrate
 import io.screenmirror.media.AudioMonitor
 import io.screenmirror.media.FrameRenderer
 import io.screenmirror.media.Recorder
@@ -94,6 +98,13 @@ data class UiState(
     /** Seconds the buffer holds right now (updated ~1x/s). */
     val replayBufferedSeconds: Int = 0,
     val replaySaving: Boolean = false,
+    /** RN-17 (persisted, locked while recording): applies to the recording and the replay. */
+    val quality: RecordQuality = RecordQuality.STANDARD,
+    /** The user's H.265 switch; offered only when [hevcAvailable]. */
+    val hevc: Boolean = false,
+    val hevcAvailable: Boolean = false,
+    /** Why the current mode is encoded in H.264 although [hevc] is on; null otherwise. */
+    val hevcFallback: HevcFallback? = null,
     /** Stacked, newest last (§4.2). */
     val notices: List<NoticeItem> = emptyList(),
 ) {
@@ -146,9 +157,11 @@ class MonitorController(private val context: Context, background: Int, private v
     private var deviceName: String? = null
     /** ADR-007 encoder session: alive while recording and/or while replay is active. Volatile: onFps reads it. */
     @Volatile private var recorder: Recorder? = null
-    /** Replay ring (bytes, seconds) [recorder] was opened with; null = no ring. */
-    private var recorderPlan: Pair<Int, Int>? = null
+    /** What [recorder] was opened with; null with no session. */
+    private var recorderPlan: EncoderPlan? = null
     private var recording = false
+    /** RN-17: whether the option is offered at all; MediaCodecList is device-constant. */
+    private val hevcAvailable by lazy { Recorder.hevcEncoders(0, 0, 0).isNotEmpty() }
     /** Mode/fps actually streaming (format included, unlike [settings]); null when stopped. */
     private var active: Pair<VideoMode, Int>? = null
     private var settings = loadSettings()
@@ -179,8 +192,10 @@ class MonitorController(private val context: Context, background: Int, private v
         state = UiState(
             scale = settings.scale, orientation = settings.orientation, guides = settings.guides, audioOn = settings.audioOn,
             volume = settings.volume, audioDelayMs = audio.delayMs, replayOn = settings.replayOn, replaySeconds = settings.replaySeconds,
+            quality = settings.quality, hevc = settings.hevc,
         )
         audioManager.registerAudioDeviceCallback(audioDevices, main)
+        work { publishEncoder() } // hevcAvailable: MediaCodecList stays off the main thread
     }
 
     // ---- device lifecycle ------------------------------------------------------------------
@@ -330,7 +345,22 @@ class MonitorController(private val context: Context, background: Int, private v
             if (recording) return@work // state.recording lags the worker (BUG-01)
             saveSettings(settings.copy(replayOn = on, replaySeconds = seconds ?: settings.replaySeconds))
             syncRecorder()
-            publishReplay()
+            publishEncoder()
+        }
+    }
+
+    /** RN-17: locked while recording; a change opens a new encoder session, which zeroes the replay. */
+    fun setQuality(quality: RecordQuality) = changeEncoder { it.copy(quality = quality) }
+
+    fun setHevc(on: Boolean) = changeEncoder { it.copy(hevc = on) }
+
+    private fun changeEncoder(change: (Settings) -> Settings) {
+        if (state.recording) return
+        work {
+            if (recording) return@work
+            saveSettings(change(settings))
+            syncRecorder()
+            publishEncoder()
         }
     }
 
@@ -428,7 +458,7 @@ class MonitorController(private val context: Context, background: Int, private v
     }
 
     private fun startRecording() {
-        val (mode, fps) = active ?: return
+        val plan = encoderPlan() ?: return
         val free = Recorder.freeBytes()
         if (free < Recorder.MIN_FREE_BYTES) { // RN-08
             ui { it.withNotice(Notice.LOW_STORAGE) }
@@ -437,7 +467,7 @@ class MonitorController(private val context: Context, background: Int, private v
         val withAudio = audio.isRunning // RN-06
         try {
             // ADR-007: reuse the replay's encoder; reopen it only if its audio track no longer matches.
-            val rec = recorder?.takeIf { it.withAudio == withAudio } ?: run { closeRecorder(); openRecorder(replayPlan()) }
+            val rec = recorder?.takeIf { it.withAudio == withAudio && recorderPlan == plan } ?: run { closeRecorder(); openRecorder(plan) }
             rec.startRecording()
         } catch (e: Exception) {
             Log.w(TAG, "recorder start failed", e)
@@ -446,7 +476,7 @@ class MonitorController(private val context: Context, background: Int, private v
             return
         }
         recording = true
-        val left = recordingSecondsLeft(free, videoBitrate(mode.width, mode.height, fps) + if (withAudio) AUDIO_BITRATE else 0)
+        val left = recordingSecondsLeft(free, plan.bitrate + if (withAudio) AUDIO_BITRATE else 0)
         ui { it.copy(recording = true, recordingSince = SystemClock.elapsedRealtime(), recordingSecondsLeft = left) }
     }
 
@@ -455,8 +485,8 @@ class MonitorController(private val context: Context, background: Int, private v
         val rec = recorder?.takeIf { recording } ?: return
         recording = false
         ui { it.copy(saving = true) }
-        val plan = replayPlan()
-        val keep = keepSession && plan != null && plan == recorderPlan
+        val plan = encoderPlan()
+        val keep = keepSession && plan != null && plan.hasRing && plan == recorderPlan
         val result = runCatching { if (keep) rec.stopRecording() else closeRecorder() }
         val uri = result.getOrNull()
         ui {
@@ -466,19 +496,24 @@ class MonitorController(private val context: Context, background: Int, private v
         }
     }
 
-    /** Replay ring the current mode needs, as (bytes, seconds); null when replay is off or no duration fits. */
-    private fun replayPlan(): Pair<Int, Int>? {
+    /** What an encoder session for the current mode and settings has: codec, bitrate (RN-17) and ring (RN-13). */
+    private data class EncoderPlan(val bitrate: Int, val codec: CodecChoice, val ringBytes: Int, val ringSeconds: Int) {
+        val hasRing get() = ringBytes > 0
+    }
+
+    /** Null when not streaming; no ring when replay is off or no duration fits. */
+    private fun encoderPlan(): EncoderPlan? {
         val (mode, fps) = active ?: return null
-        if (!settings.replayOn) return null
-        val bitrate = videoBitrate(mode.width, mode.height, fps)
-        val seconds = replaySecondsFor(replayDurations(bitrate), settings.replaySeconds) ?: return null
-        return replayBytes(bitrate, seconds).toInt() to seconds
+        val codec = chooseCodec(settings.hevc, if (settings.hevc) Recorder.hevcEncoders(mode.width, mode.height, fps) else emptyList())
+        val bitrate = effectiveBitrate(mode.width, mode.height, fps, settings.quality, codec.codec)
+        val seconds = if (settings.replayOn) replaySecondsFor(replayDurations(bitrate), settings.replaySeconds) else null
+        return EncoderPlan(bitrate, codec, seconds?.let { replayBytes(bitrate, it).toInt() } ?: 0, seconds ?: 0)
     }
 
     /** Not recording: opens, reopens or closes the encoder so it matches what the replay needs now. Reopening zeroes it. */
     private fun syncRecorder() {
         if (recording) return
-        val plan = replayPlan()
+        val plan = encoderPlan()?.takeIf { it.hasRing }
         val rec = recorder
         if (rec != null && plan != null && plan == recorderPlan && rec.withAudio == audio.isRunning) return
         runCatching { closeRecorder() }
@@ -490,13 +525,15 @@ class MonitorController(private val context: Context, background: Int, private v
                 ui { it.withNotice(Notice.REPLAY_FAILED, e.message) }
             }
         }
-        publishReplay()
+        publishEncoder()
     }
 
     /** Throws MediaCodec/ashmem errors (encoder can't do this size, no memory). */
-    private fun openRecorder(plan: Pair<Int, Int>?): Recorder {
+    private fun openRecorder(plan: EncoderPlan): Recorder {
         val (mode, fps) = checkNotNull(active) { "not streaming" }
-        val rec = Recorder(context, mode.width, mode.height, fps, audio.isRunning, renderer.orientation, plan?.first ?: 0, plan?.second ?: 0)
+        val rec = Recorder(
+            context, mode.width, mode.height, fps, plan.bitrate, plan.codec, audio.isRunning, renderer.orientation, plan.ringBytes, plan.ringSeconds,
+        )
         recorder = rec
         recorderPlan = plan
         pipeline.recorder = rec
@@ -514,11 +551,18 @@ class MonitorController(private val context: Context, background: Int, private v
         return rec.close()
     }
 
-    private fun publishReplay() {
-        val durations = active?.let { (mode, fps) -> replayDurations(videoBitrate(mode.width, mode.height, fps)) }.orEmpty()
+    private fun publishEncoder() {
+        val plan = encoderPlan()
+        val durations = plan?.let { replayDurations(it.bitrate) }.orEmpty()
         val seconds = replaySecondsFor(durations, settings.replaySeconds) ?: settings.replaySeconds
-        val on = settings.replayOn
-        ui { it.copy(replayOn = on, replayDurations = durations, replaySeconds = seconds, replayBufferedSeconds = 0) }
+        val s = settings
+        val available = hevcAvailable
+        ui {
+            it.copy(
+                replayOn = s.replayOn, replayDurations = durations, replaySeconds = seconds, replayBufferedSeconds = 0,
+                quality = s.quality, hevc = s.hevc, hevcAvailable = available, hevcFallback = plan?.codec?.fallback,
+            )
+        }
     }
 
     /** Technical detail for NO_SUPPORTED_FORMAT: what the card offers vs. what we decode (RN-02). */
@@ -560,6 +604,8 @@ class MonitorController(private val context: Context, background: Int, private v
         guides = runCatching { Guides.valueOf(prefs.getString("guides", null)!!) }.getOrDefault(Guides.NONE),
         replayOn = prefs.getBoolean("replay", false),
         replaySeconds = prefs.getInt("replaySeconds", 30).takeIf { it in REPLAY_SECONDS } ?: 30,
+        quality = runCatching { RecordQuality.valueOf(prefs.getString("quality", null)!!) }.getOrDefault(RecordQuality.STANDARD),
+        hevc = prefs.getBoolean("hevc", false),
     )
 
     private fun saveSettings(s: Settings) {
@@ -569,7 +615,8 @@ class MonitorController(private val context: Context, background: Int, private v
             .putInt("audioDelay", s.audioDelayMs)
             .putBoolean("rotate180", s.orientation.rotate180).putBoolean("mirrorH", s.orientation.mirrorH)
             .putBoolean("mirrorV", s.orientation.mirrorV).putString("guides", s.guides.name)
-            .putBoolean("replay", s.replayOn).putInt("replaySeconds", s.replaySeconds).apply()
+            .putBoolean("replay", s.replayOn).putInt("replaySeconds", s.replaySeconds)
+            .putString("quality", s.quality.name).putBoolean("hevc", s.hevc).apply()
     }
 
     /** BUG-02: callbacks may still fire after release() shut the worker down. */
