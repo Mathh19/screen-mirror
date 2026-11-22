@@ -22,6 +22,8 @@ import io.screenmirror.domain.AUDIO_BITRATE
 import io.screenmirror.domain.CodecChoice
 import io.screenmirror.domain.HevcEncoder
 import io.screenmirror.domain.Orientation
+import io.screenmirror.domain.REPLAY_PREFIX
+import io.screenmirror.domain.VIDEO_EXTENSION
 import io.screenmirror.domain.VideoCodec
 import java.io.IOException
 import java.nio.ByteBuffer
@@ -202,7 +204,7 @@ class Recorder(
         val snap = ring.snapshot() ?: throw IOException("replay vazio")
         try {
             val (v, a) = synchronized(muxerLock) { videoFormat to audioFormat }
-            val f = Mp4File.create(context, "Replay_")
+            val f = Mp4File.create(context, REPLAY_PREFIX)
             val written = runCatching { f.write(snap, checkNotNull(v), a) }
             val uri = f.finish(context, keep = written.isSuccess)
             written.getOrThrow()
@@ -340,12 +342,12 @@ class Recorder(
                 val resolver = context.contentResolver
                 val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
                 val values = ContentValues().apply {
-                    put(MediaStore.Video.Media.DISPLAY_NAME, "$prefix$stamp.mp4")
+                    put(MediaStore.Video.Media.DISPLAY_NAME, "$prefix$stamp$VIDEO_EXTENSION")
                     put(MediaStore.Video.Media.MIME_TYPE, "video/mp4")
-                    put(MediaStore.Video.Media.RELATIVE_PATH, "${Environment.DIRECTORY_MOVIES}/ScreenMirror")
+                    put(MediaStore.Video.Media.RELATIVE_PATH, VIDEO_DIR)
                     put(MediaStore.Video.Media.IS_PENDING, 1)
                 }
-                val uri = resolver.insert(MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY), values)
+                val uri = resolver.insert(videoCollection(), values)
                     ?: throw IOException("MediaStore insert failed")
                 return try {
                     val pfd = resolver.openFileDescriptor(uri, "rw") ?: throw IOException("open failed")

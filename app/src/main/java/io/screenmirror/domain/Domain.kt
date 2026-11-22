@@ -295,3 +295,36 @@ fun presets(modes: List<VideoMode>): List<PresetMode> {
         .map { (preset, o) -> PresetMode(preset, o.first, o.second) }
         .sortedBy { it.preset }
 }
+
+/** RN-18: one of the app's videos in Movies/ScreenMirror ([id] = MediaStore row; [name] = DISPLAY_NAME). */
+data class SavedVideo(val id: Long, val name: String, val addedMs: Long, val durationMs: Long, val sizeBytes: Long) {
+    /** What the gallery shows and edits: the name without ".mp4" (§14.3). */
+    val title get() = if (name.endsWith(VIDEO_EXTENSION, ignoreCase = true)) name.dropLast(VIDEO_EXTENSION.length) else name
+    val replay get() = name.startsWith(REPLAY_PREFIX)
+}
+
+const val REPLAY_PREFIX = "Replay_"
+const val VIDEO_EXTENSION = ".mp4"
+const val VIDEO_NAME_MAX = 80
+private const val FORBIDDEN_NAME_CHARS = "/\\:*?\"<>|"
+
+/** §14.3 rename errors, in the order they are checked. */
+enum class RenameError { EMPTY, INVALID, TOO_LONG, EXISTS }
+
+/**
+ * §14.3: [input] is the new name without ".mp4" (trimmed here); [others] = the other videos' titles. Control
+ * characters count as invalid too: they can't be typed, but a paste can carry them.
+ */
+fun renameError(input: String, others: List<String>): RenameError? {
+    val name = input.trim()
+    return when {
+        name.isEmpty() -> RenameError.EMPTY
+        name.startsWith('.') || name.any { it in FORBIDDEN_NAME_CHARS || it.isISOControl() } -> RenameError.INVALID
+        name.length > VIDEO_NAME_MAX -> RenameError.TOO_LONG
+        others.any { it.equals(name, ignoreCase = true) } -> RenameError.EXISTS
+        else -> null
+    }
+}
+
+/** The DISPLAY_NAME a valid [input] becomes: trimmed, always ".mp4". */
+fun videoFileName(input: String) = input.trim() + VIDEO_EXTENSION
