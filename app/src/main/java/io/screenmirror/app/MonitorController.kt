@@ -1,6 +1,8 @@
 package io.screenmirror.app
 
+import android.Manifest
 import android.content.Context
+import android.content.pm.PackageManager
 import android.hardware.usb.UsbDevice
 import android.hardware.usb.UsbManager
 import android.media.AudioDeviceCallback
@@ -38,6 +40,7 @@ import io.screenmirror.domain.replaySecondsFor
 import io.screenmirror.domain.timerLeftMs
 import io.screenmirror.media.AudioMonitor
 import io.screenmirror.media.FrameRenderer
+import io.screenmirror.media.Narration
 import io.screenmirror.media.Recorder
 import io.screenmirror.media.VideoPipeline
 import io.screenmirror.usb.UsbAudioInput
@@ -49,14 +52,14 @@ import java.util.concurrent.RejectedExecutionException
 enum class Connection { NO_DEVICE, WAITING_PERMISSION, CONNECTING, STREAMING }
 
 enum class Notice { RECORDING_SAVED, TIMER_SAVED, RECORDING_FAILED, REPLAY_SAVED, REPLAY_FAILED, LOW_STORAGE, REPLAY_LOW_STORAGE, SIGNAL_LOST, NO_SUPPORTED_FORMAT, OPEN_FAILED, MODE_FAILED, PERMISSION_DENIED, FPS_ADJUSTED, TOUCH_LOCKED,
-    VIDEO_DELETED, DELETE_FAILED, RENAME_FAILED, NO_PLAYER;
+    VIDEO_DELETED, DELETE_FAILED, RENAME_FAILED, NO_PLAYER, MIC_DENIED, MIC_STOPPED;
 
     /** §7.5: errors stay on screen until dismissed; the rest auto-hide. */
     val isError get() = this == RECORDING_FAILED || this == REPLAY_FAILED || this == OPEN_FAILED
 
     /** About the previous connection attempt; a new connect() clears these but keeps recording outcomes (BUG-04). */
     val isConnection get() = this !in setOf(RECORDING_SAVED, TIMER_SAVED, RECORDING_FAILED, REPLAY_SAVED, REPLAY_FAILED, LOW_STORAGE, REPLAY_LOW_STORAGE, TOUCH_LOCKED,
-        VIDEO_DELETED, DELETE_FAILED, RENAME_FAILED, NO_PLAYER)
+        VIDEO_DELETED, DELETE_FAILED, RENAME_FAILED, NO_PLAYER, MIC_DENIED, MIC_STOPPED)
 }
 
 /** One notice on screen; [detail] is the technical line, shown in mono so field failures can be reported without adb. */
@@ -111,6 +114,20 @@ data class UiState(
     val hevcAvailable: Boolean = false,
     /** Why the current mode is encoded in H.264 although [hevc] is on; null otherwise. */
     val hevcFallback: HevcFallback? = null,
+    /** RN-19 (I-13): the section is hidden without a microphone. */
+    val narrationAvailable: Boolean = false,
+    /** The switch; never remembered (every session starts off). */
+    val narrationOn: Boolean = false,
+    /** The device can't capture the mic alongside the card's system input: the switch is disabled with the reason. */
+    val narrationBlocked: Boolean = false,
+    /** RECORD_AUDIO denied with "don't ask again": §14.4 points to the Android settings. */
+    val micDeniedForever: Boolean = false,
+    /** The mic is capturing right now (privacy indicator and meter); level 0..1, -1 = not measured yet. */
+    val micActive: Boolean = false,
+    val micLevel: Float = 0f,
+    /** RN-19 mix volumes (persisted, free while recording). */
+    val cardMixVolume: Float = 1f,
+    val micVolume: Float = 1f,
     /** Stacked, newest last (§4.2). */
     val notices: List<NoticeItem> = emptyList(),
 ) {
@@ -150,6 +167,13 @@ class MonitorController(private val context: Context, background: Int, private v
     private val main = Handler(Looper.getMainLooper())
     private val worker = Executors.newSingleThreadExecutor { Thread(it, "device-worker") }
     private val audio = AudioMonitor(context)
+    private val narration = Narration(context)
+    /** RN-19: session only, so a forgotten switch never leaves the mic open with the replay on. */
+    private var narrationOn = false
+    /** RN-19: the mic cost the card's system input once; stays off for the session. */
+    private var narrationBlocked = false
+    /** Main thread: a narration switch-on waiting on the RECORD_AUDIO dialog. */
+    private var narrationAsked = false
     private val pipeline = VideoPipeline(
         renderer,
         onFps = { fps ->
@@ -205,10 +229,24 @@ class MonitorController(private val context: Context, background: Int, private v
                 ui { it.copy(audio = AudioMonitor.Result.FAILED, audioError = reason, audioLevel = 0f) }
             }
         }
+        narration.cardGain = settings.cardMixVolume
+        narration.micGain = settings.micVolume
+        narration.onLevel = { level -> ui { it.copy(micLevel = level) } }
+        narration.onStopped = { reason ->
+            Log.w(TAG, "mic stopped: $reason")
+            work {
+                if (narration.isRunning) return@work // a restart already took over
+                narration.stop()
+                narrationOn = false
+                ui { it.copy(narrationOn = false, micActive = false, micLevel = 0f).withNotice(Notice.MIC_STOPPED, reason) }
+                syncRecorder() // mic only: the replay drops its now silent audio track
+            }
+        }
         state = UiState(
             scale = settings.scale, orientation = settings.orientation, guides = settings.guides, audioOn = settings.audioOn,
             volume = settings.volume, audioDelayMs = audio.delayMs, replayOn = settings.replayOn, replaySeconds = settings.replaySeconds,
-            quality = settings.quality, hevc = settings.hevc,
+            quality = settings.quality, hevc = settings.hevc, narrationAvailable = narration.available,
+            cardMixVolume = narration.cardGain, micVolume = narration.micGain,
         )
         audioManager.registerAudioDeviceCallback(audioDevices, main)
         work { publishEncoder() } // hevcAvailable: MediaCodecList stays off the main thread
@@ -318,8 +356,46 @@ class MonitorController(private val context: Context, background: Int, private v
         }
     }
 
-    fun onAudioPermissionResult(granted: Boolean) {
-        if (granted) work { startAudioIfWanted() }
+    /** [deniedForever]: "don't ask again", so the dialog won't show anymore (§14.4 points to the Android settings). */
+    fun onAudioPermissionResult(granted: Boolean, deniedForever: Boolean) {
+        val narrate = narrationAsked
+        narrationAsked = false
+        if (granted) {
+            work { startAudioIfWanted() } // before the mic: the card's input goes first (RN-19)
+            if (narrate) setNarration(true)
+        } else if (narrate) {
+            ui { it.copy(micDeniedForever = deniedForever).withNotice(Notice.MIC_DENIED) }
+        }
+    }
+
+    /** RN-19: locked while recording (it changes the file's audio); asks for the mic permission when switching on. */
+    fun setNarration(on: Boolean) {
+        if (state.recording || state.narrationBlocked || !narration.available) return
+        if (on && context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            narrationAsked = true
+            requestAudioPermission()
+            return
+        }
+        work {
+            if (recording) return@work // state.recording lags the worker (BUG-01)
+            narrationOn = on
+            ui { it.copy(narrationOn = on, micDeniedForever = false) }
+            syncRecorder()
+        }
+    }
+
+    fun setCardMixVolume(volume: Float) {
+        narration.cardGain = volume
+        val v = narration.cardGain
+        ui { it.copy(cardMixVolume = v) }
+        work { saveSettings(settings.copy(cardMixVolume = v)) }
+    }
+
+    fun setMicVolume(volume: Float) {
+        narration.micGain = volume
+        val v = narration.micGain
+        ui { it.copy(micVolume = v) }
+        work { saveSettings(settings.copy(micVolume = v)) }
     }
 
     /** Moving the volume (slider or gesture) also unmutes (§13.2). */
@@ -474,7 +550,13 @@ class MonitorController(private val context: Context, background: Int, private v
 
     private fun startAudioIfWanted() {
         if (!settings.audioOn || camera == null) return
-        val result = audio.start()
+        var result = audio.start()
+        if (result == AudioMonitor.Result.FAILED && narration.isRunning) { // RN-19: the mic may hold the only input; the card wins
+            narration.stop()
+            result = audio.start()
+            if (result == AudioMonitor.Result.STARTED) blockNarration() // else the mic wasn't it: syncRecorder() reopens it
+        }
+        if (narration.isRunning && audio.inputSilenced()) blockNarration()
         if (result == AudioMonitor.Result.NO_PERMISSION) main.post(requestAudioPermission)
         val input = audio.inputName
         val error = audio.lastError
@@ -490,7 +572,8 @@ class MonitorController(private val context: Context, background: Int, private v
             ui { it.withNotice(Notice.LOW_STORAGE) }
             return
         }
-        val withAudio = audio.isRunning // RN-06
+        syncMic(session = true)
+        val withAudio = hasAudio() // RN-06; the mic alone also needs the AAC track (RN-19)
         try {
             // ADR-007: reuse the replay's encoder; reopen it only if its audio track no longer matches.
             val rec = recorder?.takeIf { it.withAudio == withAudio && recorderPlan == plan } ?: run { closeRecorder(); openRecorder(plan) }
@@ -556,8 +639,9 @@ class MonitorController(private val context: Context, background: Int, private v
     private fun syncRecorder() {
         if (recording) return
         val plan = encoderPlan()?.takeIf { it.hasRing }
+        syncMic(session = plan != null)
         val rec = recorder
-        if (rec != null && plan != null && plan == recorderPlan && rec.withAudio == audio.isRunning) return
+        if (rec != null && plan != null && plan == recorderPlan && rec.withAudio == hasAudio()) return
         runCatching { closeRecorder() }
         if (plan != null) {
             try {
@@ -568,6 +652,45 @@ class MonitorController(private val context: Context, background: Int, private v
             }
         }
         publishEncoder()
+    }
+
+    private fun hasAudio() = audio.isRunning || narration.isRunning
+
+    /**
+     * RN-19: the mic captures only for an encoder [session] with the narration on (the meter never opens it alone).
+     * Opened after the card's input; if it can't start, or it silences the card's system input, the narration goes off.
+     */
+    private fun syncMic(session: Boolean) {
+        if (!session || !narrationOn || narrationBlocked) {
+            if (narration.isRunning) { narration.stop(); publishMic() }
+            return
+        }
+        if (narration.isRunning) return
+        val started = narration.start()
+        when {
+            // ponytail: any start failure next to the system input counts as the conflict; tell them apart if QA finds a false one
+            !started && audio.usesSystemInput -> blockNarration()
+            !started -> {
+                narrationOn = false
+                ui { it.copy(narrationOn = false).withNotice(Notice.MIC_STOPPED, narration.lastError) }
+            }
+            audio.inputSilenced() -> blockNarration()
+            else -> publishMic()
+        }
+    }
+
+    /** RN-19: the device won't capture the mic with the card's sound; the sound stays, the switch is disabled with the reason. */
+    private fun blockNarration() {
+        Log.w(TAG, "narration blocked: ${narration.lastError}")
+        narration.stop()
+        narrationBlocked = true
+        narrationOn = false
+        ui { it.copy(narrationOn = false, narrationBlocked = true, micActive = false, micLevel = 0f) }
+    }
+
+    private fun publishMic() {
+        val on = narration.isRunning
+        ui { it.copy(micActive = on, micLevel = if (on) -1f else 0f) }
     }
 
     /**
@@ -586,12 +709,13 @@ class MonitorController(private val context: Context, background: Int, private v
     private fun newRecorder(plan: EncoderPlan): Recorder {
         val (mode, fps) = checkNotNull(active) { "not streaming" }
         val rec = Recorder(
-            context, mode.width, mode.height, fps, plan.bitrate, plan.codec, audio.isRunning, renderer.orientation, plan.ringBytes, plan.ringSeconds,
+            context, mode.width, mode.height, fps, plan.bitrate, plan.codec, hasAudio(), renderer.orientation, plan.ringBytes, plan.ringSeconds,
         )
         recorder = rec
         recorderPlan = plan
         pipeline.recorder = rec
-        audio.sink = rec::writeAudio
+        audio.sink = { pcm, len -> rec.writeAudio(narration.mix(pcm, len), len) } // RN-19: the mix goes to the encoder only
+        narration.sink = rec::writeAudio
         return rec
     }
 
@@ -602,6 +726,7 @@ class MonitorController(private val context: Context, background: Int, private v
         recorderPlan = null
         pipeline.recorder = null
         audio.sink = null
+        narration.sink = null
         return rec.close()
     }
 
@@ -629,6 +754,7 @@ class MonitorController(private val context: Context, background: Int, private v
     private fun disconnect(notice: Notice?, detail: String? = null) {
         stopRecording(keepSession = false) // RN-07: always finalize the file first
         runCatching { closeRecorder() } // replay-only encoder (RN-12)
+        syncMic(session = false)
         audio.stop()
         audio.usbFallback = null
         pipeline.stop()
@@ -660,6 +786,8 @@ class MonitorController(private val context: Context, background: Int, private v
         replaySeconds = prefs.getInt("replaySeconds", 30).takeIf { it in REPLAY_SECONDS } ?: 30,
         quality = runCatching { RecordQuality.valueOf(prefs.getString("quality", null)!!) }.getOrDefault(RecordQuality.STANDARD),
         hevc = prefs.getBoolean("hevc", false),
+        cardMixVolume = prefs.getFloat("mixCard", 1f),
+        micVolume = prefs.getFloat("mixMic", 1f),
     )
 
     private fun saveSettings(s: Settings) {
@@ -670,7 +798,8 @@ class MonitorController(private val context: Context, background: Int, private v
             .putBoolean("rotate180", s.orientation.rotate180).putBoolean("mirrorH", s.orientation.mirrorH)
             .putBoolean("mirrorV", s.orientation.mirrorV).putString("guides", s.guides.name)
             .putBoolean("replay", s.replayOn).putInt("replaySeconds", s.replaySeconds)
-            .putString("quality", s.quality.name).putBoolean("hevc", s.hevc).apply()
+            .putString("quality", s.quality.name).putBoolean("hevc", s.hevc)
+            .putFloat("mixCard", s.cardMixVolume).putFloat("mixMic", s.micVolume).apply()
     }
 
     /** BUG-02: callbacks may still fire after release() shut the worker down. */

@@ -1,5 +1,9 @@
 package io.screenmirror.ui
 
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -103,7 +107,7 @@ private val CardShape = RoundedCornerShape(Tokens.RadiusCard)
 
 /**
  * §4.10: Ajustes → [recording notice] → QUALIDADE → TAMANHO DA IMAGEM (+ girar/espelhar) → GUIAS → SOM (+ atraso) →
- * GRAVAÇÕES (pasta · Ver gravações · qualidade · H.265 · timer · replay, §14.2) → Sobre a placa → footer.
+ * GRAVAÇÕES (pasta · Ver gravações · qualidade · H.265 · timer · replay, §14.2) → NARRAÇÃO (§14.4) → Sobre a placa → footer.
  * [sheet] = bottom sheet (< 600dp) with a handle; else the full-height side panel.
  */
 @Composable
@@ -152,7 +156,7 @@ internal fun SettingsPanel(
             }
             if (locked) {
                 Text(
-                    "Pare a gravação para mudar qualidade, som, replay, timer ou girar a imagem.", style = Type.Body,
+                    "Pare a gravação para mudar qualidade, som, replay, timer, narração ou girar a imagem.", style = Type.Body,
                     modifier = Modifier.fillMaxWidth().clip(CardShape).background(Tokens.WarningFill)
                         .border(Tokens.Stroke, Tokens.WarningBorder, CardShape).padding(Tokens.Md),
                 )
@@ -191,7 +195,7 @@ internal fun SettingsPanel(
             val (status, dot) = soundStatus(s.audioOn, s.audio, s.audioLevel, s.audioInput, s.muted)
             StatusLine(status, dot)
             if (s.audioOn && s.audio != AudioMonitor.Result.STARTED) s.audioError?.let { Text(it, style = Type.Technical, maxLines = 2, overflow = TextOverflow.Ellipsis) } // for bug reports
-            if (s.audioOn && s.audio == AudioMonitor.Result.STARTED) SoundMeter(s.audioLevel)
+            if (s.audioOn && s.audio == AudioMonitor.Result.STARTED) SoundMeter(s.audioLevel, "Nível do som")
             VolumeRow(s.volume, enabled = s.audioOn, onChange = c::setVolume)
             AudioDelayRow(s.audioDelayMs, enabled = s.audioOn && s.audio != AudioMonitor.Result.NO_DEVICE, onChange = c::setAudioDelay)
 
@@ -202,6 +206,8 @@ internal fun SettingsPanel(
             if (s.hevcAvailable) HevcOption(s, enabled = !locked, onChange = c::setHevc) // §14.2: hidden, not disabled, without one
             TimerOptions(s.timerMinutes, enabled = !locked, onChange = c::setTimer)
             ReplayOptions(s, enabled = !locked, onChange = c::setReplay) // BUG-04: locked like RN-04, it changes the encoder
+
+            if (s.narrationAvailable) NarrationOptions(s, c, locked) // §14.4: hidden without a microphone
             if (card != null) ListButton("Sobre a placa") { about = true } // works while recording (§12.6)
 
             Column(Modifier.padding(top = Tokens.Sm)) {
@@ -475,11 +481,11 @@ private fun SoundSwitch(on: Boolean, modifier: Modifier) = Box(modifier.size(Tok
 
 /** §4.9 meter: 6dp bar, gradient fill proportional to the level, 120ms linear. */
 @Composable
-private fun SoundMeter(level: Float) {
+private fun SoundMeter(level: Float, description: String) {
     val shown by animateFloatAsState(level.coerceIn(0f, 1f), tween(Tokens.MeterMs, easing = LinearEasing), label = "meter")
     Box(
         Modifier.fillMaxWidth().height(Tokens.MeterHeight).clip(CircleShape).background(Tokens.BarOff)
-            .semantics { contentDescription = "Nível do som" },
+            .semantics { contentDescription = description },
     ) {
         Box(Modifier.fillMaxWidth(shown).height(Tokens.MeterHeight).clip(CircleShape).background(Tokens.GradientSignal))
     }
@@ -554,6 +560,59 @@ private fun SignalSlider(
 }
 
 internal const val PERCENT = 100
+
+// ---- narration (§14.4) ---------------------------------------------------------------------------
+
+/** §14.4 caption under the switch: why it is disabled or needs the Android settings, else what it does. */
+internal fun narrationCaption(s: UiState) = when {
+    s.narrationBlocked -> "Este aparelho não deixa usar o microfone junto com o som da placa."
+    s.micDeniedForever && !s.narrationOn -> "Sem permissão de microfone. Libere em Configurações do Android."
+    else -> "Sua voz entra só no vídeo gravado e no replay. Ela não sai no alto-falante."
+}
+
+/** RN-19: the switch is locked while recording; the two mix volumes stay free. */
+@Composable
+private fun NarrationOptions(s: UiState, c: MonitorController, locked: Boolean) {
+    val context = LocalContext.current
+    Section("Narração")
+    SwitchRow("Narração pelo microfone", s.narrationOn, enabled = !locked && !s.narrationBlocked, onChange = c::setNarration)
+    Text(narrationCaption(s), style = Type.Caption)
+    if (s.micDeniedForever && !s.narrationOn && !s.narrationBlocked) TextAction("Abrir configurações", Tokens.VioletText, { openAppSettings(context) })
+    if (!s.narrationOn) return
+    MixVolumeRow("Som da placa na gravação", "Volume do som da placa na gravação", s.cardMixVolume, enabled = s.soundPlaying, onChange = c::setCardMixVolume)
+    MixVolumeRow("Microfone", "Volume do microfone", s.micVolume, enabled = true, onChange = c::setMicVolume)
+    // §14.4: the app never opens the mic just for the meter.
+    if (s.micActive) SoundMeter(s.micLevel, "Nível do microfone") else Text("O nível aparece quando o microfone estiver em uso.", style = Type.Caption)
+    Text("Use fone de ouvido para o som do alto-falante não entrar no microfone.", style = Type.Caption)
+}
+
+/** §14.4 in the §12.5 mold: label + "80%" over the §4.9 slider, 0–100% in [Tokens.MixStepPercent] steps. */
+@Composable
+private fun MixVolumeRow(label: String, description: String, volume: Float, enabled: Boolean, onChange: (Float) -> Unit) = Column(
+    Modifier.fillMaxWidth().alpha(if (enabled) 1f else Tokens.DisabledAlpha),
+) {
+    val percent = (volume * PERCENT).roundToInt()
+    Row(Modifier.padding(start = Tokens.Xs), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, style = Type.Item, modifier = Modifier.weight(1f))
+        Text("$percent%", style = Type.Chip)
+    }
+    SignalSlider(
+        value = volume,
+        onChange = onChange,
+        enabled = enabled,
+        modifier = Modifier.fillMaxWidth().semantics {
+            contentDescription = description
+            stateDescription = "$percent por cento"
+        },
+        steps = PERCENT / Tokens.MixStepPercent - 1,
+    )
+}
+
+private fun openAppSettings(context: Context) {
+    runCatching { // some TV builds have no app details screen
+        context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null)))
+    }
+}
 
 // ---- recordings (§7.3) ---------------------------------------------------------------------------
 

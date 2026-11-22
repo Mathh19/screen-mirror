@@ -299,6 +299,7 @@ private fun GalleryHeader(s: UiState, videos: List<SavedVideo>?, back: FocusRequ
         val now = clockMs(s.recordingSince)
         Pill {
             PulsingDot(Tokens.Red, pulsing = true)
+            if (s.micActive) MicOnIcon()
             Text(elapsedText(((now - s.recordingSince) / 1000).coerceAtLeast(0)), style = Type.Body, maxLines = 1)
         }
     }

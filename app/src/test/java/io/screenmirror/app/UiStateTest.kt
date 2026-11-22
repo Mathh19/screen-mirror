@@ -9,7 +9,7 @@ class UiStateTest {
         val all = Notice.entries.mapIndexed { i, n -> NoticeItem(n, id = i.toLong()) } // explicit id: no SystemClock on the JVM
         val kept = UiState(notices = all).withoutConnectionNotices().notices.map { it.notice }
         assertEquals(listOf(Notice.RECORDING_SAVED, Notice.TIMER_SAVED, Notice.RECORDING_FAILED, Notice.REPLAY_SAVED, Notice.REPLAY_FAILED, Notice.LOW_STORAGE, Notice.REPLAY_LOW_STORAGE, Notice.TOUCH_LOCKED,
-            Notice.VIDEO_DELETED, Notice.DELETE_FAILED, Notice.RENAME_FAILED, Notice.NO_PLAYER), kept)
+            Notice.VIDEO_DELETED, Notice.DELETE_FAILED, Notice.RENAME_FAILED, Notice.NO_PLAYER, Notice.MIC_DENIED, Notice.MIC_STOPPED), kept)
     }
 
     @Test fun `timer seconds left round up and only while recording`() {

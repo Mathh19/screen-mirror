@@ -458,6 +458,11 @@ fun PrimaryButton(text: String, modifier: Modifier = Modifier, icon: ImageVector
 }
 
 /** §4.1 status pill: 40dp, fully rounded overlay surface. */
+/** §14.4 privacy indicator: the mic is capturing (recording or replay with the narration on). */
+@Composable
+fun MicOnIcon(modifier: Modifier = Modifier) =
+    Icon(AppIcons.Mic, contentDescription = "Microfone ligado", tint = Tokens.Text, modifier = modifier.size(Tokens.IconSmall))
+
 @Composable
 fun Pill(modifier: Modifier = Modifier, content: @Composable RowScope.() -> Unit) {
     Row(

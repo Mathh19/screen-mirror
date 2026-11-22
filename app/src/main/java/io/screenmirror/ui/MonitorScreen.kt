@@ -285,9 +285,12 @@ fun MonitorScreen(c: MonitorController, pip: Boolean) {
         if (pip) {
             // §13.4: nothing is readable at this size; only the recording dot, or the still ring without a card.
             if (!streaming) SignalRing(null, spinning = false, Modifier.align(Alignment.Center).fillMaxHeight(Tokens.PipEmptyRingFraction).aspectRatio(1f))
-            else if (s.recording) {
-                Box(Modifier.align(Alignment.TopStart).padding(Tokens.Sm).border(Tokens.ThumbnailStroke, Tokens.Bg, CircleShape).padding(Tokens.ThumbnailStroke)) {
-                    PulsingDot(Tokens.Red, pulsing = true)
+            else if (s.recording || s.micActive) {
+                // §14.4: the Mic beside the dot, same bg outline; Android 10–11 has no system mic indicator.
+                val outlined = Modifier.border(Tokens.ThumbnailStroke, Tokens.Bg, CircleShape).padding(Tokens.ThumbnailStroke)
+                Row(Modifier.align(Alignment.TopStart).padding(Tokens.Sm), horizontalArrangement = Arrangement.spacedBy(Tokens.Xs)) {
+                    if (s.recording) Box(outlined) { PulsingDot(Tokens.Red, pulsing = true) }
+                    if (s.micActive) MicOnIcon(outlined)
                 }
             }
             return@BoxWithConstraints
@@ -391,6 +394,13 @@ fun MonitorScreen(c: MonitorController, pip: Boolean) {
             // §13.2: wide = the zoom pill sits left of Silenciar, fixed even while the button is hidden.
             val zoomRow = if (narrow) Modifier.padding(top = pillTop + Tokens.PillHeight + Tokens.Sm - touchInset)
             else besidePill.padding(end = if (tv) 0.dp else Tokens.Touch + Tokens.Sm)
+            // §14.4: controls hidden (or touch locked) = a mini pill where the lock sits, so an open mic is never invisible.
+            AnimatedVisibility(!controls && streaming && s.micActive, Modifier.align(Alignment.TopStart).padding(top = pillTop), enter = enter, exit = exit) {
+                Pill(Modifier.clearAndSetSemantics { contentDescription = "Microfone ligado" }) {
+                    if (s.recording) PulsingDot(Tokens.Red, pulsing = true)
+                    MicOnIcon()
+                }
+            }
             // §12.4: touch formats only. Keys can bring the controls back while locked; OK here then unlocks at once.
             if (!tv) AnimatedVisibility(controls, Modifier.align(Alignment.TopStart).then(besidePill), enter = enter, exit = exit) {
                 RoundButton(if (locked) "Destravar toque" else "Travar toque", onClick = if (locked) unlock else lock, size = Tokens.Touch) {
@@ -844,6 +854,7 @@ private fun healthName(h: SignalHealth?) = when (h) {
 @Composable
 private fun StatusPill(s: UiState, compact: Boolean, showFps: Boolean) = Pill {
     PulsingDot(if (s.recording) Tokens.Red else Tokens.Mint, pulsing = s.recording)
+    if (s.micActive) MicOnIcon() // §14.4
     val fps = if (s.appliedFps > 0) s.appliedFps else s.fps
     val mode = s.mode
     val label = when {
@@ -1037,6 +1048,8 @@ private fun noticeContent(notice: Notice): Pair<String, Color> = when (notice) {
     Notice.DELETE_FAILED -> "Não foi possível apagar este vídeo." to Tokens.Yellow
     Notice.RENAME_FAILED -> "Não foi possível renomear este vídeo." to Tokens.Yellow
     Notice.NO_PLAYER -> "Nenhum app instalado abre este vídeo." to Tokens.Yellow
+    Notice.MIC_DENIED -> "Sem permissão de microfone. A narração ficou desligada." to Tokens.Yellow
+    Notice.MIC_STOPPED -> "O microfone parou. A gravação continua só com o som da placa." to Tokens.Yellow
 }
 
 /** §4.2 stack, newest last; a saved recording or replay offers "Abrir" (the video itself, not the gallery). */

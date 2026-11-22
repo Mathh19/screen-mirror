@@ -57,8 +57,9 @@ class MainActivity : ComponentActivity() {
     private data class PipSpec(val mode: VideoMode?, val scale: ScaleMode, val muted: Boolean, val canMute: Boolean, val replay: Boolean, val canSave: Boolean)
     private var pipSpec: PipSpec? = null
 
-    private val audioPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) {
-        controller.onAudioPermissionResult(it)
+    private val audioPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        // Denied with no rationale to show = "don't ask again": the dialog won't come back (§14.4).
+        controller.onAudioPermissionResult(granted, deniedForever = !granted && !shouldShowRequestPermissionRationale(Manifest.permission.RECORD_AUDIO))
     }
 
     private val cameraPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->

@@ -55,6 +55,9 @@ data class Settings(
     /** RN-17: recording and replay, since they share the encoder (ADR-007). */
     val quality: RecordQuality = RecordQuality.STANDARD,
     val hevc: Boolean = false,
+    /** RN-19 mix volumes (the narration switch itself is never remembered). */
+    val cardMixVolume: Float = 1f,
+    val micVolume: Float = 1f,
 )
 
 /** I-20 "Sobre a placa". [name] arrives sanitized (SEC-03); [uvcVersion] is BCD (0x0100 = 1.00). */

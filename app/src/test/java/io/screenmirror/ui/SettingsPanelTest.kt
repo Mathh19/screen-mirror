@@ -69,4 +69,12 @@ class SettingsPanelTest {
         assertEquals("Silenciado. A gravação continua com som." to null, soundStatus(true, AudioMonitor.Result.STARTED, 0.3f, "Placa", muted = true))
         assertEquals("Esta placa não envia som", soundStatus(true, AudioMonitor.Result.NO_DEVICE, 0f, null, muted = true).first)
     }
+
+    @Test fun `narration caption - blocked wins, then denied forever while off, else what it does`() {
+        val idle = "Sua voz entra só no vídeo gravado e no replay. Ela não sai no alto-falante."
+        assertEquals(idle, narrationCaption(UiState()))
+        assertEquals("Sem permissão de microfone. Libere em Configurações do Android.", narrationCaption(UiState(micDeniedForever = true)))
+        assertEquals(idle, narrationCaption(UiState(micDeniedForever = true, narrationOn = true)))
+        assertEquals("Este aparelho não deixa usar o microfone junto com o som da placa.", narrationCaption(UiState(narrationBlocked = true, micDeniedForever = true)))
+    }
 }
