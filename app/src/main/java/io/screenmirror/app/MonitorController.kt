@@ -560,7 +560,9 @@ class MonitorController(private val context: Context, background: Int, private v
         if (result == AudioMonitor.Result.FAILED && narration.isRunning) { // RN-19: the mic may hold the only input; the card wins
             narration.stop()
             result = audio.start()
-            if (result == AudioMonitor.Result.STARTED) blockNarration() // else the mic wasn't it: syncRecorder() reopens it
+            // Else the mic wasn't it: reopen it (or switch it off with MIC_STOPPED). BUG-01: syncRecorder() below skips the
+            // mic while recording, so the recording reopens it here.
+            if (result == AudioMonitor.Result.STARTED) blockNarration() else if (recording) syncMic(session = true)
         }
         if (narration.isRunning && audio.inputSilenced()) blockNarration()
         if (result == AudioMonitor.Result.NO_PERMISSION) main.post(requestAudioPermission)
@@ -678,7 +680,7 @@ class MonitorController(private val context: Context, background: Int, private v
             !started && audio.usesSystemInput -> blockNarration()
             !started -> {
                 narrationOn = false
-                ui { it.copy(narrationOn = false).withNotice(Notice.MIC_STOPPED, narration.lastError) }
+                ui { it.copy(narrationOn = false, micActive = false, micLevel = 0f).withNotice(Notice.MIC_STOPPED, narration.lastError) }
             }
             audio.inputSilenced() -> blockNarration()
             else -> publishMic()
