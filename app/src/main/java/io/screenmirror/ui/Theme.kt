@@ -203,6 +203,12 @@ object Tokens {
     const val GestureHintMs = ZoomHintMs // gesture bar and the Ajustar/Preencher pill fade after release
     const val BrightnessMin = 0.01f // window brightness floor so the screen never goes black
     const val PipEmptyRingFraction = 0.50f // I-09: empty-state ring height ÷ PiP window height
+
+    // §14 v0.5 features
+    val GalleryCellMin = 220.dp // I-17 adaptive grid column; fits the 3×48dp action row
+    const val ThumbAspect = 16f / 9f // gallery card thumbnail
+    val FieldMinHeight = 56.dp // rename text field
+    val FieldFocusStroke = 2.dp
 }
 
 /** Satoshi, fetched at build time (see app/build.gradle.kts). */

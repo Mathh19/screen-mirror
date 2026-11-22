@@ -572,3 +572,81 @@ UI de I-14, I-08, I-09 e I-15 ([ROADMAP](ROADMAP.md)), com as regras RN-13..15 d
 | `TvBlockMinWidth` | 112 → **104dp** | Barra da TV com 6 blocos |
 | `NarrowControlsBreakpoint` | 480 → **640dp** (descontados os insets horizontais) | Layout `narrow` dos controles (§13.1) |
 | `PillFpsMaxFontScale` | 1,15 | Acima disso, em `narrow`, o pill omite o `· 60` |
+
+---
+
+## 14. Recursos v0.5
+
+UI de I-18, I-16, I-17 e I-13 ([ROADMAP](ROADMAP.md)), com as regras RN-16..19 de [PRODUCT](PRODUCT.md). Só reaproveita §4, §12 e §13; os tokens novos estão em §14.6.
+**Aviso de gravação (substitui §13.5):** “Pare a gravação para mudar qualidade, som, replay, timer, narração ou girar a imagem.”
+**Ordem do painel (substitui §4.10):** … SOM → **GRAVAÇÕES** (pasta · Ver gravações · Qualidade da gravação · H.265 · Timer · Replay) → **NARRAÇÃO** (§14.4) → Sobre a placa → rodapé. A narração tem seção própria: ela nunca toca no alto-falante, então não cabe em SOM (o que se ouve), e assim GRAVAÇÕES não fica comprida demais.
+**Miniatura “última gravação” (substitui §4.5 e §11):** abre a **galeria** (§14.3), não o vídeo. Vem do MediaStore (o vídeo mais novo), então continua entre sessões (B-24). Some com a galeria vazia e se atualiza depois de apagar ou renomear. O ícone `play_arrow` vira `VideoLibrary`; contentDescription: “Ver gravações”. O “Abrir” do aviso “Gravação salva” continua abrindo o vídeo direto.
+
+### 14.1 Onde fica cada coisa (§5)
+| Formato | Timer · Qualidade · Narração | Galeria | Indicador de microfone |
+|---|---|---|---|
+| Celular em pé / deitado / tablet | Painel, GRAVAÇÕES e NARRAÇÃO | Miniatura do rodapé ou GRAVAÇÕES › “Ver gravações” | No pill e, com os controles ocultos, no mini pill do canto superior esquerdo |
+| TV | Painel (bloco Ajustes), ×1,25 | Só GRAVAÇÕES › “Ver gravações” (a barra continua com 6 blocos) | No pill e no mini pill |
+
+### 14.2 Timer (I-18) e qualidade (I-16) — painel, GRAVAÇÕES
+| Item | Especificação |
+|---|---|
+| Pasta | A linha de §7.3 continua, sem o “Abrir”. O “cerca de {h} h em 1080p” passa a usar a qualidade e o codec escolhidos, e muda na hora ao trocar. Logo abaixo: `ListButton` “Ver gravações”, sempre visível (o vazio é tratado na galeria) e liberado durante a gravação. |
+| Qualidade | Linha `Qualidade da gravação` (Item) + 3 cards de rádio de §4.6 **sem a coluna de ícone** (`selectableGroup`, ↑↓). Legenda dentro do card: **Econômica** “Arquivos com metade do tamanho; imagem mais suave.” · **Padrão** “Bom para quase tudo.” · **Alta** “Mais nítida em movimento; arquivos 50% maiores.” Padrão vem marcada. É lembrada. |
+| Aviso de replay | Com o replay ligado, embaixo dos cards: “Trocar a qualidade apaga o replay guardado.” (Legenda). |
+| H.265 | `SwitchRow` “Arquivos menores (H.265)” + legenda “Mesma imagem em arquivos menores. Alguns apps de vídeo e TVs antigas não abrem esse formato.” Se o aparelho não tiver o codificador HEVC, a linha **some** (não fica desabilitada). Vem desligada e é lembrada. **PO/dev:** a promessa de “menor” só vale se o HEVC usar um bitrate menor (ex.: 0,6×) e a estimativa da pasta levar isso em conta; senão o texto precisa virar “Imagem melhor no mesmo tamanho”. |
+| Timer | Linha `Parar a gravação sozinha` (Item) + 5 chips de escolha única (§4.7) em grade de **3 colunas** (3 + 2, a última célula vazia): `Desligado` · `15 min` · `30 min` · `1 h` · `2 h`. Legenda: “Volta para Desligado quando você fecha o app.” (RN-16). |
+| Gravando | Cards, chave H.265 e chips do timer ficam desabilitados (45%). O aviso amarelo do topo explica o motivo. |
+| contentDescription | Cards: o nome + a legenda. Chips: “Timer desligado” · “15 minutos” · “30 minutos” · “1 hora” · “2 horas”. |
+
+**Cronômetro gravando (substitui a 2ª linha de §4.4):** fica a linha que acaba primeiro. Com o timer antes do fim do espaço: “Para sozinha em ~17 min”, “Para sozinha em ~1 h 05 min” e, no último minuto, “Para sozinha em 42 s” (com contagem por segundo). Sem timer, ou se o espaço acabar antes: “Espaço para ~…” como hoje. Sempre em minutos, nunca `17:56`, para não parecer hora do relógio.
+**TV:** o bloco Gravar mantém o valor `12:04` e ganha uma 4ª linha em Legenda, só com o timer ligado: “para em ~17 min”. O Gravar recebe o stateDescription “gravando, para sozinha em 17 minutos”.
+**Ao parar sozinha:** o mesmo aviso de sucesso de §7.5 (verde, 4 s, **Abrir**), com o texto “Tempo do timer acabou. Gravação salva em Filmes/ScreenMirror”. A miniatura se atualiza.
+
+### 14.3 Galeria (I-17) — tela cheia sobre o monitor
+| Item | Especificação |
+|---|---|
+| Container | Tela cheia composta por cima do vídeo (mesma Activity, sem PiP ao abrir), fundo `SurfacePanel`, entra com `FadeInMs`. O vídeo, o som, a gravação e o replay continuam por trás. Os avisos (§4.2) ficam **por cima** da galeria. Fecha com Voltar ou com o botão ← do cabeçalho; ao fechar, o foco volta para quem a abriu. Padding `safeDrawing` + margem de §3.3. |
+| Cabeçalho | `RoundButton` 48dp com `ArrowBack` (“Voltar”) · título **Gravações** (Título, `heading()`) · abaixo, em Legenda, “{n} vídeos · {x} GB”. Gravando, à direita: `Pill` com `PulsingDot` vermelho + `12:04` (+ `Mic` se a narração estiver ativa). |
+| Grade | **Um layout só:** `LazyVerticalGrid(GridCells.Adaptive(GalleryCellMin))`, com gap `Md`. Isso dá 1 coluna no celular em pé, 3 deitado, 4–5 no tablet e 3 na TV. Ordem: do mais novo para o mais antigo (RN-18). Sem lista separada. |
+| Card | `GlassCard` (raio 16, `Surface2`). **Miniatura** 16:9 (`ThumbAspect`) cortada em `RadiusCard` no topo, com `loadThumbnail` em IO (como em `LastRecordingButton`); sem miniatura: `Surface2` + `Videocam` em `textSecondary`. Por cima dela: círculo `IconBox` `Surface` 90% com `PlayArrow` (centro), tag de duração `12:04` em baixo à direita e tag **REPLAY** em cima à esquerda (só nos replays). As tags têm raio 6, fundo `Surface`, padding `Xs`/`Sm` e texto em `Type.Label` (REPLAY em `VioletText`, duração em `text`). Abaixo: nome (Item, máx. 2 linhas, reticências) e, em Legenda (máx. 2 linhas), “Hoje · 14:32 · 1,2 GB” (ou “Ontem”, “22 nov”, “22 nov 2025”; tamanho em SI). Por último, uma linha à direita com 3 `RoundButton` de 48dp: `Share` · `Edit` · `Delete`. Sem menu ⋮: as ações ficam à vista e o D-pad as percorre. |
+| Ações | **Assistir:** tocar ou dar OK na miniatura (`ACTION_VIEW`, como hoje). **Compartilhar:** seletor do sistema “Compartilhar vídeo”; o botão some se nada puder receber (comum na TV). **Renomear** e **Apagar:** diálogos abaixo. Sem app de vídeo: aviso amarelo “Nenhum app instalado abre este vídeo.” |
+| Renomear | `AppDialog` “Renomear”. Rótulo “Nome do vídeo” (Legenda) + campo: altura mín. `FieldMinHeight`, `Surface2`, raio 12, borda 1dp `border` (com foco: `FieldFocusStroke` `violet`), texto em Item e sufixo fixo `.mp4` em Legenda, fora da edição. Abre com o nome atual (sem extensão) todo selecionado, com o foco no campo e o teclado aberto (na TV, OK abre o teclado). IME Done = Salvar. Botões: `PrimaryButton` “Salvar” + `TextAction` “Cancelar”. “Salvar” fica desabilitado sem mudança ou com erro. |
+| Validação | Corta os espaços das pontas. Mensagem em `red` (Legenda, `liveRegion` polite) e borda do campo em `red`, só depois de digitar: vazio → “Digite um nome.” · `/ \ : * ? " < > \|` ou começando com ponto → “Não use / \ : * ? " < > \| nem ponto no início.” · mais de 80 caracteres → “Use até 80 caracteres.” · já existe (sem diferenciar maiúsculas) → “Já existe um vídeo com esse nome.” |
+| Apagar | `AppDialog` “Apagar vídeo?” + Corpo: “‘{nome}’ será apagado deste aparelho. Não dá para desfazer.” Botões: `TextAction` “Cancelar” (`violetText`, **recebe o foco**, para um OK acidental não apagar) e `TextAction` “Apagar” (`red`, 5,3:1). Depois: aviso verde “Vídeo apagado.” e o card some. |
+| Sistema | Arquivos de outra instalação (RN-18) abrem a confirmação do Android antes de apagar ou renomear. Se o usuário recusar, nada muda e não há aviso. Se falhar: aviso amarelo “Não foi possível apagar este vídeo.” / “Não foi possível renomear este vídeo.” + linha técnica. |
+| Carregando | 3 cards vazios `Surface2`, parados (§3.6: sem shimmer), sem foco. |
+| Vazio | `SignalRing` parado com `Videocam` + título “Nenhuma gravação ainda” + texto “Grave ou salve um replay e o vídeo aparece aqui. Os vídeos ficam em Filmes/ScreenMirror.” O foco vai para ←. |
+| Erro | O mesmo molde do vazio, com o ícone `Warning`: “Não foi possível ler as gravações” + linha técnica + `TextAction` “Tentar de novo”, que recebe o foco. |
+| Gravação em andamento | Não aparece (o arquivo ainda está pendente). Ela entra no topo ao terminar, sem recarregar a tela. |
+| D-pad / foco | Ao abrir, o foco vai para a miniatura do 1º card. Dentro do card: miniatura → Compartilhar → Renomear → Apagar (← →); ↑↓ passa para os cards vizinhos. Anel de §3.5 em tudo (na TV, + escala 1,04). |
+| contentDescription | Miniatura: “Assistir {nome}. Replay, 12 minutos e 4 segundos, hoje às 14:32, 1,2 GB” (o “Replay” só nos replays). Nome e legenda ficam fora do TalkBack (`clearAndSetSemantics`), porque a miniatura já os lê. Botões: “Compartilhar {nome}” · “Renomear {nome}” · “Apagar {nome}”. Campo: “Nome do vídeo”. |
+
+### 14.4 Narração (I-13) — painel, seção NARRAÇÃO
+| Item | Especificação |
+|---|---|
+| Chave | `SwitchRow` “Narração pelo microfone” + legenda “Sua voz entra só no vídeo gravado e no replay. Ela não sai no alto-falante.” Vem desligada e é lembrada. Ao ligar sem a permissão, o pedido do Android aparece; se o usuário negar, a chave volta a desligada e aparece o aviso amarelo “Sem permissão de microfone. A narração ficou desligada.” |
+| Ligada | Abaixo da chave, dois controles no molde de §12.5 (linha Item + valor `100%` em Chip + slider de §4.9, 0–100%, ← → de 5 em 5): **“Som da placa na gravação”** e **“Microfone”**. Depois, o medidor de §4.9 com o nível do microfone, e por último a dica (Legenda): “Use fone de ouvido para o som do alto-falante não entrar no microfone.” Os volumes são lembrados e ficam **liberados durante a gravação**. Sem narração, a placa grava a 100% (os sliders somem). |
+| Medidor | Só acende com o microfone em uso (gravando, ou com o replay ligado). Fora disso, no lugar dele: “O nível aparece quando o microfone estiver em uso.” O app não abre o microfone só para mostrar o nível. |
+| Desabilitado (45%) | **Gravando:** a chave (o aviso do topo explica). **Aparelho não deixa:** a chave fica desabilitada com a legenda “Este aparelho não deixa usar o microfone junto com o som da placa.” **Permissão negada para sempre:** a chave fica habilitada, com a legenda “Sem permissão de microfone. Libere em Configurações do Android.” + `TextAction` “Abrir configurações” (detalhes do app). **Placa sem som:** só o slider “Som da placa na gravação” fica a 45%. **Aparelho sem microfone** (comum em TV box): a seção NARRAÇÃO some. |
+| Falha gravando | Se o microfone cair (ex.: uma ligação), aparece o aviso amarelo “O microfone parou. A gravação continua só com o som da placa.” O indicador some. |
+| Indicador (privacidade) | Sempre que o microfone estiver capturando (gravando **ou** replay ligado), o pill de status (§4.1) mostra o ícone `Mic` (`IconSmall`, `text`) logo depois do ponto. **Com os controles ocultos ou o toque travado**, um mini `Pill` de 40dp fica no canto superior esquerdo (no lugar do cadeado), com o ponto vermelho (se estiver gravando) + `Mic`, sem foco e sem toque. **Na janela flutuante**, o `Mic` aparece ao lado do ponto de §13.4, com o mesmo contorno `bg`, porque o Android 10–11 não tem indicador do sistema. |
+| contentDescription | Chave: “Narração pelo microfone”. Sliders: “Volume do som da placa na gravação” · “Volume do microfone” + stateDescription “80 por cento”. Medidor: “Nível do microfone”. Pill e mini pill: “Microfone ligado”. |
+
+> **PO:** com replay + narração ligados, o microfone fica aberto o tempo todo enquanto o vídeo está na tela. A legenda e o indicador deixam isso visível. Se preferir, a narração pode **não** ser lembrada entre sessões (como o timer).
+
+### 14.5 Texto 30% maior e telas estreitas
+- Cards de qualidade e da galeria crescem na altura (sem altura fixa), e as legendas quebram em até 2 linhas.
+- Os chips do timer ficam em 3 colunas para “Desligado” caber em 360dp com fonte de 1,3×.
+- Na galeria, a linha de ações nunca quebra: 3×48 + 2×`Sm` = 160dp < `GalleryCellMin`.
+- No diálogo de renomear, “Salvar” e “Cancelar” vão para 2 linhas (Salvar em cima, com a largura toda) quando não couberem, como em §12.6.
+
+### 14.6 Tokens novos (em `ui/Theme.kt`)
+| Token | Valor | Uso |
+|---|---|---|
+| `GalleryCellMin` | 220dp | Largura mínima da coluna da galeria |
+| `ThumbAspect` | 16/9 | Miniatura do card |
+| `FieldMinHeight` | 56dp | Campo de texto (renomear) |
+| `FieldFocusStroke` | 2dp | Borda do campo com foco |
+
+**Ícones novos (`ui/Icons.kt`):** `VideoLibrary` (pilha de quadros com ▶, na miniatura do rodapé). Os demais já existem no `material-icons-core` (`Share`, `Edit`, `Delete`, `PlayArrow`, `Warning`, `AutoMirrored.ArrowBack`) ou em `AppIcons` (`Mic`, `Videocam`).
