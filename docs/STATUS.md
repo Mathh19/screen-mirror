@@ -3,7 +3,7 @@
 > Ponto de retomada. Mantido pelo PO via `/handoff`. Leia isto primeiro; não releia o histórico do git.
 
 ## Última sessão
-- Data: 2026-11-14 (ciclo 7, fechado) · Branch: `feat/v0.4` · Último commit: ver `git log -1 --oneline`
+- Data: 2026-11-14 (ciclo 8) · Branch: `feat/v0.5` · Último commit: ver `git log -1 --oneline`
 - **Ambiente local completo** (2026-11-12): JDK 17, Android SDK 35 + NDK 27.2 em `D:\DevTools`, Rust + cargo-ndk (README › Compilando).
 - **Releases:** tag `v*` → APK release assinado em GitHub Releases (docs/RELEASE.md). Chave em `D:\DevTools\keys`.
   **v0.1.1 publicada** (2026-11-12): CI e Release verdes, assinatura e checksum conferidos. A tag `v0.1.0` ficou órfã (sem release; falhou pela fonte).
@@ -49,7 +49,8 @@
   Revisão: corrigidos QA BUG-01..06 (A/V após queda do áudio, toggle durante save, encoder 2×…), SEC-14 (vazamento no init) e layouts estreitos.
 
 ## Em andamento
-- Nada pela metade.
+- Ciclo 8 (`feat/v0.5`): v0.5 do ROADMAP com RN-16..19. Spec de design §14 em paralelo com o dev de I-18 e I-16.
+  Depois, o dev de I-17 (galeria) e o dev de I-13 (narração).
 
 ## Próximo passo
 1. **Usuário:** instalar a v0.4.0 e rodar T-27..T-33 (docs/QA.md). Atenção à memória do replay em aparelho fraco e ao som no replay salvo.
@@ -70,6 +71,7 @@ Recursos novos para o usuário ficam em [ROADMAP.md](ROADMAP.md) (I-xx). Aqui s�
 | B-15 | Validar em TV/D-pad e TalkBack: foco volta ao esconder overlay, Back no painel, leitura do switch (T-15) | qa |
 | B-23 | "Aplicando…" no chip/predefinição (controller expor modo pendente) e indicador de página no onboarding | dev |
 | B-24 | Persistir a última gravação entre sessões (consulta MediaStore) | dev |
+| B-25 | PRs do Dependabot abertos: #12 (grupo gradle, CI falhando) e #4 (libc 0.2.191). Investigar a falha do #12 e decidir merge | dev |
 | B-17 | Ciclo de upgrade de versões maiores (AGP 9, Gradle 9, Kotlin 2.4, Compose BOM 2026, jni 0.22, actions v5+): uma por vez, com build + teste em aparelho | dev |
 
 ## Bugs abertos
