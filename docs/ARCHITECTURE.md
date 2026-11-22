@@ -88,6 +88,7 @@ Regras de dependência: `domain` não importa Android. `usb`/`media` não conhec
                                                                        ├─▶ SurfaceView (preview)
                                                                        └─▶ encoder Surface (se gravando ou replay, ADR-007)
 [placa áudio] → AudioRecord thread "audio" → AudioTrack (+ tee PCM → encoder AAC se gravando ou replay)
+[microfone] → AudioRecord thread "narration" → PcmMixer (RN-19, só com narração + sessão de encoder) → mistura no tee, nunca no AudioTrack
 Saída dos encoders → MediaMuxer (gravação) e/ou ReplayRing (replay).
 Muxer: sincronizado (lock), inicia quando todas as trilhas têm formato.
 ```
