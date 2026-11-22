@@ -294,14 +294,15 @@ private fun GalleryHeader(s: UiState, videos: List<SavedVideo>?, back: FocusRequ
         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null, tint = Tokens.Text, modifier = Modifier.size(Tokens.IconSmall))
     }
     Column(Modifier.weight(1f)) {
-        Text("Gravações", style = Type.Title, modifier = Modifier.semantics { heading() })
+        Text("Gravações", style = Type.Title, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.semantics { heading() })
         videos?.takeIf { it.isNotEmpty() }?.let { Text(librarySummary(it), style = Type.Caption) }
     }
-    if (s.recording) {
-        val now = clockMs(s.recordingSince)
-        Pill {
-            PulsingDot(Tokens.Red, pulsing = true)
-            if (s.micActive) MicOnIcon()
+    // §14.4: the replay alone can hold the mic open, so the pill also shows (Mic only) when not recording.
+    if (s.recording || s.micActive) Pill {
+        if (s.recording) PulsingDot(Tokens.Red, pulsing = true)
+        if (s.micActive) MicOnIcon()
+        if (s.recording) {
+            val now = clockMs(s.recordingSince)
             Text(elapsedText(((now - s.recordingSince) / 1000).coerceAtLeast(0)), style = Type.Body, maxLines = 1)
         }
     }
