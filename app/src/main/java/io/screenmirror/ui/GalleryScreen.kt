@@ -8,6 +8,7 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.net.Uri
+import android.os.CancellationSignal
 import android.util.LruCache
 import android.util.Size
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -58,6 +59,7 @@ import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
@@ -410,10 +412,13 @@ private fun Tag(text: String, color: Color, modifier: Modifier) = Text(
 private fun rememberThumb(v: SavedVideo, library: Library): ImageBitmap? {
     val resolver = LocalContext.current.contentResolver
     var image by remember(v.id) { mutableStateOf(library.thumbs.get(v.id)?.asImageBitmap()) }
+    // BUG-04: cancelling the coroutine can't stop the blocking decode; the signal does when the card scrolls away.
+    val signal = remember(v.id) { CancellationSignal() }
+    DisposableEffect(signal) { onDispose { signal.cancel() } }
     LaunchedEffect(v.id) {
         if (image != null) return@LaunchedEffect
         val bitmap = withContext(Dispatchers.IO) {
-            runCatching { resolver.loadThumbnail(v.uri, Size(THUMB_WIDTH, THUMB_HEIGHT), null) }.getOrNull()
+            runCatching { resolver.loadThumbnail(v.uri, Size(THUMB_WIDTH, THUMB_HEIGHT), signal) }.getOrNull()
         } ?: return@LaunchedEffect
         library.thumbs.put(v.id, bitmap)
         image = bitmap.asImageBitmap()
