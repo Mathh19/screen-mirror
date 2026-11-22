@@ -9,13 +9,7 @@
 
 > v0.4 entregue em 2026-11-15 (I-15, I-09, I-14, I-08): ver STATUS.md › Feito.
 
-## v0.5: criadores (próximo ciclo)
-| ID | Recurso | Para quem | Esforço | Notas |
-|---|---|---|---|---|
-| I-13 | Narração pelo microfone do celular, misturada na gravação | 🎥 | M | Permissão de microfone continua opcional. Volume de cada fonte separado. |
-| I-17 | Galeria interna: listar, assistir, renomear, compartilhar e apagar | 🎥🎮 | M | Absorve B-24 (última gravação entre sessões). Só MediaStore, sem permissão de armazenamento. |
-| I-16 | Qualidade da gravação (bitrate baixo, médio ou alto) e H.265 | 🎥 | P | H.265 só se o encoder do aparelho suportar. Atualiza a estimativa de tempo restante. |
-| I-18 | Timer de gravação: parar sozinho após X min | 🔧 | P | — |
+> v0.5 entregue em 2026-11-22 (I-13, I-16, I-17, I-18): ver STATUS.md › Feito.
 
 ## Conforto e compatibilidade (encaixar onde couber)
 | ID | Recurso | Para quem | Esforço | Notas |

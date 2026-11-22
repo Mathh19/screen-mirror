@@ -3,6 +3,23 @@
 Notas de cada versão, escritas para quem usa o app. A seção de uma versão vira o texto da página de Releases
 quando a tag é publicada (ver [docs/RELEASE.md](docs/RELEASE.md)). Formato: `## vX.Y.Z — AAAA-MM-DD`.
 
+## v0.5.0 — 2026-11-22
+
+### Novo
+- **Galeria de gravações** (Ajustes › Gravações › Ver gravações, ou tocando na miniatura da última gravação):
+  assista, compartilhe, renomeie e apague suas gravações e replays sem sair do app.
+  A miniatura da última gravação agora continua lá depois de fechar o app.
+- **Narração pelo microfone** (Ajustes › Narração): comente enquanto grava. Sua voz entra só no arquivo (gravação e replay),
+  nunca no alto-falante, e cada fonte tem seu volume. Use fone de ouvido para evitar eco.
+  Por privacidade, a narração começa sempre desligada e um ícone de microfone aparece enquanto ele está aberto.
+- **Qualidade da gravação**: Econômica, Padrão ou Alta. Em aparelhos compatíveis, a opção **Arquivos menores (H.265)**
+  grava com cerca de 40% menos espaço (alguns players antigos não abrem esse formato).
+- **Timer de gravação**: 15 min, 30 min, 1 h ou 2 h. A gravação para e salva sozinha, mesmo na janela flutuante.
+
+### Corrigido
+- A "última gravação" podia mostrar um replay salvo no meio da gravação em vez da gravação.
+- Avisos e indicadores se sobrepunham em celulares estreitos.
+
 ## v0.4.0 — 2026-11-15
 
 ### Novo

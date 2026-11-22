@@ -3,7 +3,7 @@
 > Ponto de retomada. Mantido pelo PO via `/handoff`. Leia isto primeiro; não releia o histórico do git.
 
 ## Última sessão
-- Data: 2026-11-14 (ciclo 8) · Branch: `feat/v0.5` · Último commit: ver `git log -1 --oneline`
+- Data: 2026-11-14 (ciclo 8, fechado) · Branch: `feat/v0.5` · Último commit: ver `git log -1 --oneline`
 - **Ambiente local completo** (2026-11-12): JDK 17, Android SDK 35 + NDK 27.2 em `D:\DevTools`, Rust + cargo-ndk (README › Compilando).
 - **Releases:** tag `v*` → APK release assinado em GitHub Releases (docs/RELEASE.md). Chave em `D:\DevTools\keys`.
   **v0.1.1 publicada** (2026-11-12): CI e Release verdes, assinatura e checksum conferidos. A tag `v0.1.0` ficou órfã (sem release; falhou pela fonte).
@@ -48,14 +48,15 @@
   I-08 gestos, I-14 silenciar. RN-13..15. Patch notes obrigatórias (CHANGELOG.md → texto da release, SEC-15).
   Revisão: corrigidos QA BUG-01..06 (A/V após queda do áudio, toggle durante save, encoder 2×…), SEC-14 (vazamento no init) e layouts estreitos.
 
+- Ciclo 8 (v0.5.0): I-17 galeria (MediaStore, resolveu B-24), I-13 narração (PcmMixer, só no arquivo), I-16 qualidade e H.265 de hardware com fallback, I-18 timer. RN-16..19.
+  Revisão: corrigidos SEC-16 (narração reabria o microfone após desconectar), QA BUG-01..05 e layouts estreitos e de diálogo.
+
 ## Em andamento
-- Ciclo 8 (`feat/v0.5`): v0.5 do ROADMAP com RN-16..19. Spec de design §14 em paralelo com o dev de I-18 e I-16.
-  Depois, o dev de I-17 (galeria) e o dev de I-13 (narração).
+- Nada pela metade.
 
 ## Próximo passo
-1. **Usuário:** instalar a v0.4.0 e rodar T-27..T-33 (docs/QA.md). Atenção à memória do replay em aparelho fraco e ao som no replay salvo.
-2. **Ciclo 8 = v0.5** de [ROADMAP.md](ROADMAP.md): I-13 narração pelo microfone, I-17 galeria interna, I-16 qualidade da gravação, I-18 timer.
-   Ordem sugerida: I-18 e I-16 (P), I-17 (absorve B-24), I-13 (mixagem de áudio, mexe no encoder do ADR-007).
+1. **Usuário:** instalar a v0.5.0 e rodar T-34..T-37 (docs/QA.md). Pontos críticos: eco e atraso da narração, H.265 tocando, galeria após reinstalar.
+2. **Ciclo 9:** o ROADMAP não tem mais versão fechada. Montar a v0.6 com "Conforto e compatibilidade" (I-03, I-06, I-10, I-11; I-21 conforme os relatórios da I-20) + B-25 (PRs do Dependabot). Propor ao usuário antes de começar.
 
 ## Backlog (prioridade)
 Recursos novos para o usuário ficam em [ROADMAP.md](ROADMAP.md) (I-xx). Aqui só o débito técnico e validação.
@@ -74,7 +75,7 @@ Recursos novos para o usuário ficam em [ROADMAP.md](ROADMAP.md) (I-xx). Aqui s�
 | B-17 | Ciclo de upgrade de versões maiores (AGP 9, Gradle 9, Kotlin 2.4, Compose BOM 2026, jni 0.22, actions v5+): uma por vez, com build + teste em aparelho | dev |
 
 ## Bugs abertos
-- Nenhum bloqueante ou alto conhecido. Pendentes de aparelho: T-01..T-33 + layout v0.2 (celular deitado com painel, TV/D-pad, onboarding com placa já conectada, estimativa de tempo vs. arquivo real).
+- Nenhum bloqueante ou alto conhecido. Pendentes de aparelho: T-01..T-37 + layout v0.2 (celular deitado com painel, TV/D-pad, onboarding com placa já conectada, estimativa de tempo vs. arquivo real).
 
 ## Vulnerabilidades abertas
 - Nenhuma. SEC-01 e SEC-02 corrigidas.
