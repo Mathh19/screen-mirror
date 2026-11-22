@@ -20,7 +20,7 @@ internal fun videoCollection(): Uri = MediaStore.Video.Media.getContentUri(Media
 val SavedVideo.uri: Uri get() = ContentUris.withAppendedId(videoCollection(), id)
 
 /**
- * RN-18: the app's videos in Movies/ScreenMirror, newest first. Without a storage permission MediaStore only returns
+ * RN-18: the app's videos in Movies/ScreenMirror, last written first. Without a storage permission MediaStore only returns
  * the files this app owns; pending ones (a recording in progress) are left out by default. Throws when the query fails.
  */
 fun queryVideos(resolver: ContentResolver): List<SavedVideo> {
@@ -28,7 +28,8 @@ fun queryVideos(resolver: ContentResolver): List<SavedVideo> {
         MediaStore.Video.VideoColumns.DURATION, MediaStore.MediaColumns.SIZE)
     // MediaStore stores the folder with a trailing slash; the bare form is a cheap guard against OEM variations.
     val selection = "${MediaStore.MediaColumns.RELATIVE_PATH} IN (?, ?)"
-    val order = "${MediaStore.MediaColumns.DATE_ADDED} DESC"
+    // BUG-05: by when the file was finished, not started: a recording that outlived a replay save is the newest one.
+    val order = "${MediaStore.MediaColumns.DATE_MODIFIED} DESC, ${MediaStore.MediaColumns._ID} DESC"
     val cursor = resolver.query(videoCollection(), projection, selection, arrayOf("$VIDEO_DIR/", VIDEO_DIR), order)
         ?: throw IOException("MediaStore query failed")
     return cursor.use { c ->
