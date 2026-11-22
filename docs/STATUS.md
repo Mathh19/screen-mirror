@@ -70,7 +70,6 @@ Recursos novos para o usuário ficam em [ROADMAP.md](ROADMAP.md) (I-xx). Aqui s�
 | B-22 | Conversão YUY2 em Rust/GPU se 1080p sem compressão em fps alto for necessário (`ponytail:` em Yuy2.kt) | dev |
 | B-15 | Validar em TV/D-pad e TalkBack: foco volta ao esconder overlay, Back no painel, leitura do switch (T-15) | qa |
 | B-23 | "Aplicando…" no chip/predefinição (controller expor modo pendente) e indicador de página no onboarding | dev |
-| B-24 | Persistir a última gravação entre sessões (consulta MediaStore) | dev |
 | B-25 | PRs do Dependabot abertos: #12 (grupo gradle, CI falhando) e #4 (libc 0.2.191). Investigar a falha do #12 e decidir merge | dev |
 | B-17 | Ciclo de upgrade de versões maiores (AGP 9, Gradle 9, Kotlin 2.4, Compose BOM 2026, jni 0.22, actions v5+): uma por vez, com build + teste em aparelho | dev |
 
