@@ -137,6 +137,12 @@ data class UiState(
 
     fun withoutConnectionNotices() = copy(notices = notices.filterNot { it.notice.isConnection })
 
+    /** Device gone (detach, app left the foreground, failure). SEC-16: the narration goes off with the session (RN-19). */
+    fun disconnected() = copy(
+        connection = Connection.NO_DEVICE, mode = null, modes = emptyList(), card = null, measuredFps = 0, audio = null, audioError = null,
+        replayDurations = emptyList(), replayBufferedSeconds = 0, narrationOn = false, micActive = false, micLevel = 0f,
+    )
+
     /** Sound is reaching the speaker (or would, unmuted): what Silenciar and the volume gesture act on (§13.2). */
     val soundPlaying get() = audioOn && audio == AudioMonitor.Result.STARTED
 
@@ -754,6 +760,7 @@ class MonitorController(private val context: Context, background: Int, private v
     private fun disconnect(notice: Notice?, detail: String? = null) {
         stopRecording(keepSession = false) // RN-07: always finalize the file first
         runCatching { closeRecorder() } // replay-only encoder (RN-12)
+        narrationOn = false // SEC-16: a replug or coming back never reopens the mic by itself (RN-19)
         syncMic(session = false)
         audio.stop()
         audio.usbFallback = null
@@ -763,13 +770,7 @@ class MonitorController(private val context: Context, background: Int, private v
         camera = null
         deviceName = null
         active = null
-        ui {
-            val off = it.copy(
-                connection = Connection.NO_DEVICE, mode = null, modes = emptyList(), card = null, measuredFps = 0, audio = null, audioError = null,
-                replayDurations = emptyList(), replayBufferedSeconds = 0,
-            )
-            if (notice != null) off.withNotice(notice, detail) else off
-        }
+        ui { if (notice != null) it.disconnected().withNotice(notice, detail) else it.disconnected() }
     }
 
     private fun loadSettings() = Settings(

@@ -1,6 +1,7 @@
 package io.screenmirror.app
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Test
 
@@ -19,5 +20,13 @@ class UiStateTest {
         assertEquals(0L, rec.timerSecondsLeft(10_000 + 900_000))
         assertNull(rec.copy(timerMinutes = 0).timerSecondsLeft(10_000))
         assertNull(rec.copy(recording = false).timerSecondsLeft(10_000))
+    }
+
+    @Test fun `SEC-16 suspending then connecting again leaves the narration off`() {
+        val live = UiState(connection = Connection.STREAMING, narrationOn = true, micActive = true, micLevel = 0.5f)
+        val back = live.disconnected().copy(connection = Connection.CONNECTING) // suspend(), then connect() (RN-19)
+        assertFalse(back.narrationOn)
+        assertFalse(back.micActive)
+        assertEquals(0f, back.micLevel)
     }
 }
