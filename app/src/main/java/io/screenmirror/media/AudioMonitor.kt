@@ -63,6 +63,12 @@ class AudioMonitor(private val context: Context) {
 
     val isRunning get() = running
 
+    /** RN-19: the card comes through the system's AudioRecord (ADR-002), the one capture the mic can conflict with. */
+    val usesSystemInput get() = source is SystemSource
+
+    /** RN-19: the system muted the card's AudioRecord (another capture, like the mic, took the input). */
+    fun inputSilenced() = (source as? SystemSource)?.record?.silenced() == true
+
     fun usbInput(): AudioDeviceInfo? = audioManager.getDevices(AudioManager.GET_DEVICES_INPUTS)
         .firstOrNull { it.type == AudioDeviceInfo.TYPE_USB_DEVICE || it.type == AudioDeviceInfo.TYPE_USB_HEADSET }
 
@@ -135,7 +141,7 @@ class AudioMonitor(private val context: Context) {
         error("AudioRecord: ${errors.joinToString("; ")}")
     }
 
-    private class SystemSource(private val record: AudioRecord, override val name: String) : PcmSource {
+    private class SystemSource(val record: AudioRecord, override val name: String) : PcmSource {
         override fun read(buf: ByteArray) = record.read(buf, 0, buf.size)
         override fun close() { record.stop(); record.release() }
     }
